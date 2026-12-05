@@ -400,7 +400,7 @@ std::optional<std::string> luciole::separatorHeadingProblem(std::string_view hea
 
 luciole::StateStore::StateStore(std::filesystem::path path) : m_path(std::move(path)) {}
 
-std::filesystem::path luciole::StateStore::pathFromEnvironment() { return stateHome() / "luciole/state.toml"; }
+std::filesystem::path luciole::StateStore::pathFromEnvironment() { return stateHome() / "lgl-luciole/state.toml"; }
 
 bool luciole::StateStore::validPath() const {
   return m_path.is_absolute() && !m_path.native().contains('\0') && m_path.filename() == "state.toml";

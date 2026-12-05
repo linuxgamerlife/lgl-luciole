@@ -7,8 +7,8 @@ Every Luciole preference is a key in `config.toml`; use this page to write the f
 Settings load in this order, later steps overriding earlier ones:
 
 1. Built-in defaults.
-2. `$XDG_CONFIG_HOME/luciole/config.toml`, your optional base configuration.
-3. `$XDG_CONFIG_HOME/luciole/settings.toml`, the overrides written by [Settings](settings.md).
+2. `$XDG_CONFIG_HOME/lgl-luciole/config.toml`, your optional base configuration.
+3. `$XDG_CONFIG_HOME/lgl-luciole/settings.toml`, the overrides written by [Settings](settings.md).
 
 When `XDG_CONFIG_HOME` is unset, `~/.config` is used. Luciole never writes to `config.toml`, so Nix or another declarative tool can own it. A base edit hidden by an override takes effect after you reset that setting. Luciole does not read `/etc/xdg` or a packaged default.
 
@@ -45,7 +45,7 @@ directories_first = true
 hidden_last = false
 ```
 
-Check a file with `luciole config validate /path/to/config.toml`; it also reports unknown keys. See [Validate a file](settings.md#validate-a-file).
+Check a file with `lgl-luciole config validate /path/to/config.toml`; it also reports unknown keys. See [Validate a file](settings.md#validate-a-file).
 
 ## Icon theme
 
@@ -177,8 +177,8 @@ Luciole shows its text in the language named by `LC_ALL`, `LC_MESSAGES` or `LANG
 ## Other writable data
 
 - **Pinned folders:** `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`, default `~/.config/gtk-3.0/bookmarks`. Each line holds a URI and an optional label. See [Pin a folder](sidebar.md#pin-a-folder).
-- **Sidebar layout and last window:** `$XDG_STATE_HOME/luciole/state.toml`, default `~/.local/state/luciole/state.toml`. It holds the built-in Places layout, separators and headings, custom pin icons, the tabs of the last window and the last file picker folder. Icons exist only here.
-- **Per-folder view and sort:** `$XDG_STATE_HOME/luciole/folder_views.toml`. Luciole keeps the 4096 most recently changed folders.
+- **Sidebar layout and last window:** `$XDG_STATE_HOME/lgl-luciole/state.toml`, default `~/.local/state/lgl-luciole/state.toml`. It holds the built-in Places layout, separators and headings, custom pin icons, the tabs of the last window and the last file picker folder. Icons exist only here.
+- **Per-folder view and sort:** `$XDG_STATE_HOME/lgl-luciole/folder_views.toml`. Luciole keeps the 4096 most recently changed folders.
 - **Thumbnails:** the shared `$XDG_CACHE_HOME/thumbnails/` cache, default `~/.cache/thumbnails/`.
 - **Custom actions:** the [scripts directory](scripts.md).
 - **Recent files:** the shared `$XDG_DATA_HOME/recently-used.xbel`, default `~/.local/share/recently-used.xbel`. Luciole adds opened files and edits it when you remove or clear items. See [Recent](recent.md).

@@ -6,7 +6,7 @@
 #include <vector>
 
 int main(int argc, char* argv[]) {
-  setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+  setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
   luciole::raiseFileDescriptorLimit();
   std::vector<std::string_view> args;
   for (int index = 1; index < argc; ++index) {

@@ -17,7 +17,7 @@ namespace luciole {
     std::string activationToken;
   };
 
-  // Owns dev.noctalia.luciole on the session bus so every launch opens its windows in one process.
+  // Owns com.linuxgamerlife.lgl-luciole on the session bus so every launch opens its windows in one process.
   class InstanceService {
   public:
     enum class Role : std::uint8_t {

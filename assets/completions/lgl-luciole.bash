@@ -1,4 +1,4 @@
-_luciole() {
+_lgl-luciole() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
   if [[ $COMP_CWORD -eq 2 && ${COMP_WORDS[1]} == completions ]]; then
     COMPREPLY=( $(compgen -W 'bash zsh fish' -- "$cur") )
@@ -17,4 +17,4 @@ _luciole() {
     COMPREPLY=()
   fi
 }
-complete -F _luciole luciole
+complete -F _lgl-luciole lgl-luciole

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icons/dev.noctalia.luciole.svg" alt="Luciole Logo" width="192" />
+  <img src="assets/icons/com.linuxgamerlife.lgl-luciole.svg" alt="Luciole Logo" width="192" />
 </p>
 
 <p align="center">
@@ -69,13 +69,13 @@ To understand the values and philosophy guiding the project, read our [ethos](ht
 See the [installation guide](docs/user/installation.md) for Arch Linux, Fedora, Debian and Ubuntu packages, source builds and Nix. Signed release artifacts are on the [releases page](https://github.com/noctalia-dev/luciole/releases); [MAINTAINERS.md](MAINTAINERS.md) lists the trusted signers and the signature policy. Then launch Luciole from your application menu, or from a terminal:
 
 ```sh
-luciole
-luciole ~/Downloads
+lgl-luciole
+lgl-luciole ~/Downloads
 ```
 
 ## Configuration
 
-Open Settings with Ctrl+, or from the main menu; changes apply immediately. For manual configuration, use `~/.config/luciole/config.toml`. The [configuration guide](docs/user/configuration.md) covers every preference.
+Open Settings with Ctrl+, or from the main menu; changes apply immediately. For manual configuration, use `~/.config/lgl-luciole/config.toml`. The [configuration guide](docs/user/configuration.md) covers every preference.
 
 ## Contributing
 

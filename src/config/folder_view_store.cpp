@@ -130,7 +130,7 @@ namespace {
 
 luciole::FolderViewStore::FolderViewStore(std::filesystem::path path) : m_path(std::move(path)) {}
 
-std::filesystem::path luciole::FolderViewStore::pathFromEnvironment() { return stateHome() / "luciole" / kFileName; }
+std::filesystem::path luciole::FolderViewStore::pathFromEnvironment() { return stateHome() / "lgl-luciole" / kFileName; }
 
 void luciole::FolderViewStore::load() {
   m_issues.clear();

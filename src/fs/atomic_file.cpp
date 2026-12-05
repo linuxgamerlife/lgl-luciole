@@ -105,7 +105,7 @@ namespace {
     if (::fstat(parent, &folder) < 0) {
       return std::unexpected(failure("inspect parent directory"));
     }
-    auto locks = openParent(std::filesystem::path(runtime) / "luciole" / "locks");
+    auto locks = openParent(std::filesystem::path(runtime) / "lgl-luciole" / "locks");
     if (!locks) {
       return std::unexpected(std::move(locks.error()));
     }

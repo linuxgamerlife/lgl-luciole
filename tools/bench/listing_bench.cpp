@@ -92,7 +92,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+  setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
   std::string folder;
   std::string empty;
   int runs = 5;

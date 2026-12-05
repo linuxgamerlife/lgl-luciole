@@ -12,7 +12,7 @@
 #include <string>
 
 namespace {
-  constexpr const char* kBusName = "org.freedesktop.impl.portal.desktop.luciole";
+  constexpr const char* kBusName = "org.freedesktop.impl.portal.desktop.lgl-luciole";
   constexpr const char* kObjectPath = "/org/freedesktop/portal/desktop";
   constexpr const char* kInterface = "org.freedesktop.impl.portal.FileChooser";
 

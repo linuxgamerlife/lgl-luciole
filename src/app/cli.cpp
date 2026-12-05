@@ -15,10 +15,10 @@
 namespace {
 
   constexpr std::string_view kHelp =
-      R"(Usage: luciole [--] [directory]
-       luciole -h | --help | -v | --version
-       luciole completions <shell>
-       luciole config validate <file>
+      R"(Usage: lgl-luciole [--] [directory]
+       lgl-luciole -h | --help | -v | --version
+       lgl-luciole completions <shell>
+       lgl-luciole config validate <file>
 
 Open Luciole in Home, or browse one directory path or URI.
 
@@ -37,7 +37,7 @@ Options:
     } else if (shell == "fish") {
       std::print("{}", luciole::completions::kFish);
     } else {
-      std::println(stderr, "luciole: unsupported completion shell '{}'; expected bash, zsh, or fish", shell);
+      std::println(stderr, "lgl-luciole: unsupported completion shell '{}'; expected bash, zsh, or fish", shell);
       return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -65,9 +65,9 @@ int luciole::runCli(std::span<const std::string_view> args) {
   if (args.size() == 1 && (args.front() == "--version" || args.front() == "-v")) {
     // Same rule as the About page: a build without a known revision omits it.
     if (std::string_view(LUCIOLE_BUILD_REVISION) == "unknown") {
-      std::println("luciole {}", LUCIOLE_VERSION);
+      std::println("lgl-luciole {}", LUCIOLE_VERSION);
     } else {
-      std::println("luciole {} ({})", LUCIOLE_VERSION, LUCIOLE_BUILD_REVISION);
+      std::println("lgl-luciole {} ({})", LUCIOLE_VERSION, LUCIOLE_BUILD_REVISION);
     }
     return EXIT_SUCCESS;
   }
@@ -78,7 +78,7 @@ int luciole::runCli(std::span<const std::string_view> args) {
     const auto issues = validateConfigFile(std::filesystem::path(args[2]));
     if (!issues.empty()) {
       for (const auto& issue : issues) {
-        std::println(stderr, "luciole: {}", issue.format());
+        std::println(stderr, "lgl-luciole: {}", issue.format());
       }
       return EXIT_FAILURE;
     }
@@ -94,6 +94,6 @@ int luciole::runCli(std::span<const std::string_view> args) {
   if (args.size() == 2 && args.front() == "--") {
     return runApplication(std::string(args[1]));
   }
-  std::println(stderr, "luciole: invalid arguments; use --help for available commands");
+  std::println(stderr, "lgl-luciole: invalid arguments; use --help for available commands");
   return EXIT_FAILURE;
 }

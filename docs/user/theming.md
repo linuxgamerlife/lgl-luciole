@@ -16,11 +16,11 @@ Automatic uses the palette in `[colors]`. Dark and Light select their own varian
 
 ## Write your own palette
 
-Luciole reads its colors from `$XDG_CONFIG_HOME/luciole/colors.toml`, normally `~/.config/luciole/colors.toml`. Create the `luciole` folder if it does not exist, then save your palette as `colors.toml` inside it. Keep this file separate from `config.toml`, which holds preferences rather than colors. If a theme generator manages your palette file, configure that generator or stop it from overwriting your manual edits.
+Luciole reads its colors from `$XDG_CONFIG_HOME/lgl-luciole/colors.toml`, normally `~/.config/lgl-luciole/colors.toml`. Create the `lgl-luciole` folder if it does not exist, then save your palette as `colors.toml` inside it. Keep this file separate from `config.toml`, which holds preferences rather than colors. If a theme generator manages your palette file, configure that generator or stop it from overwriting your manual edits.
 
 ### Complete colors.toml example
 
-Copy this complete file to `~/.config/luciole/colors.toml` and edit the colors you want to change. It includes all 28 supported roles in each table, using Luciole's built-in dark palette for Automatic and Dark, and its built-in light palette for Light.
+Copy this complete file to `~/.config/lgl-luciole/colors.toml` and edit the colors you want to change. It includes all 28 supported roles in each table, using Luciole's built-in dark palette for Automatic and Dark, and its built-in light palette for Light.
 
 ```toml
 # Automatic
@@ -148,7 +148,7 @@ Values are quoted hex colors such as `"#1e1e2e"` or `"#1e1e2eff"`; the optional 
 | Hover | `hover`, `on_hover` |
 | Shadows and overlays | `shadow`, `scrim` |
 
-Pair each background or accent with a readable `on_` color. Save the file to apply your changes live. Invalid TOML or color values are logged and leave the last working palette in place. Removing the file restores the built-in palette for your chosen scheme. The `luciole config validate` command checks preferences in `config.toml`, not palette files.
+Pair each background or accent with a readable `on_` color. Save the file to apply your changes live. Invalid TOML or color values are logged and leave the last working palette in place. Removing the file restores the built-in palette for your chosen scheme. The `lgl-luciole config validate` command checks preferences in `config.toml`, not palette files.
 
 ## Icon theme
 

@@ -7,7 +7,7 @@
 #endif
 namespace {
   const bool initialized = [] {
-    setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+    setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
     paths::setAssetRoots({.application = LUCIOLE_SOURCE_ROOT "/assets", .library = LUCIOLE_SOURCE_ROOT "/lib/assets"});
     // English regardless of the developer's locale, so tests can assert on English text.
     i18n::Service::instance().init("en");

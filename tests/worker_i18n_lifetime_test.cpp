@@ -42,7 +42,7 @@ int main() {
   // Registered before service initialization: ordinary static destruction reaches
   // the service before this callback lets the already-running worker translate.
   TEST_CHECK(std::atexit(finishWorker) == 0);
-  setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+  setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
   paths::setAssetRoots({.application = LUCIOLE_SOURCE_ROOT "/assets", .library = LUCIOLE_SOURCE_ROOT "/lib/assets"});
   i18n::Service::instance().init("en");
   state.expected = i18n::tr("common.cancelled-message");

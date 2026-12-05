@@ -33,7 +33,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+  setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
   luciole::TransferRequest request{.sources = {}, .destination = luciole::Location::fromPath("/")};
   bool haveAction = false;
   bool haveDestination = false;

@@ -32,11 +32,11 @@ class CliTest(unittest.TestCase):
     def test_headless_information(self):
         version = self.invoke("--version")
         self.assertEqual(version.returncode, 0, version.stderr)
-        self.assertRegex(version.stdout, rf"^luciole {re.escape(VERSION)}( \(\S+\))?\n$")
+        self.assertRegex(version.stdout, rf"^lgl-luciole {re.escape(VERSION)}( \(\S+\))?\n$")
         self.assertEqual(version.stderr, "")
         help_result = self.invoke("--help")
         self.assertEqual(help_result.returncode, 0, help_result.stderr)
-        self.assertIn("Usage: luciole", help_result.stdout)
+        self.assertIn("Usage: lgl-luciole", help_result.stdout)
         self.assertIn("Open Luciole in Home", help_result.stdout)
         self.assertEqual(help_result.stderr, "")
         self.assertEqual(self.invoke("-v").stdout, version.stdout)
@@ -59,13 +59,13 @@ class CliTest(unittest.TestCase):
                 result = self.invoke(*args)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
-                self.assertTrue(result.stderr.startswith("luciole:"))
+                self.assertTrue(result.stderr.startswith("lgl-luciole:"))
 
     def test_completions_are_shell_specific(self):
         for shell, marker in (
             ("bash", "complete -F"),
-            ("zsh", "#compdef luciole"),
-            ("fish", "complete -c luciole"),
+            ("zsh", "#compdef lgl-luciole"),
+            ("fish", "complete -c lgl-luciole"),
         ):
             with self.subTest(shell=shell):
                 result = self.invoke("completions", shell)
@@ -103,9 +103,9 @@ class CliTest(unittest.TestCase):
         script = r'''
 source /dev/stdin
 compopt() { :; }
-COMP_WORDS=(luciole config validate "$1")
+COMP_WORDS=(lgl-luciole config validate "$1")
 COMP_CWORD=3
-_luciole
+_lgl-luciole
 printf '%s\n' "${COMPREPLY[@]}"
 '''
         result = subprocess.run(
@@ -118,7 +118,7 @@ printf '%s\n' "${COMPREPLY[@]}"
         self.assertEqual(result.stdout.splitlines(), [str(path)], result.stderr)
 
     def test_invalid_startup_configuration_fails_before_wayland(self):
-        directory = self.config_dir / "luciole"
+        directory = self.config_dir / "lgl-luciole"
         directory.mkdir()
         (directory / "config.toml").write_text("[browser]\nshow_hidden = 'wrong'\n")
         result = self.invoke()
@@ -129,7 +129,7 @@ printf '%s\n' "${COMPREPLY[@]}"
         self.assertEqual(self.invoke("--version", config_home="invalid-relative-directory").returncode, 0)
 
     def test_unknown_startup_settings_warn_without_blocking_wayland(self):
-        directory = self.config_dir / "luciole"
+        directory = self.config_dir / "lgl-luciole"
         directory.mkdir()
         for name in ("config.toml", "settings.toml"):
             with self.subTest(name=name):

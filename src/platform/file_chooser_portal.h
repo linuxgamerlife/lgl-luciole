@@ -95,7 +95,7 @@ namespace luciole {
     std::function<void(std::function<void(bool)>)> m_replyBarrier;
   };
 
-  // Owns org.freedesktop.impl.portal.desktop.luciole for one bus-activated chooser process.
+  // Owns org.freedesktop.impl.portal.desktop.lgl-luciole for one bus-activated chooser process.
   class FileChooserService {
   public:
     using Handler = std::function<void(FileChooserRequest, std::shared_ptr<FileChooserCall>)>;

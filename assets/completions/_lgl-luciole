@@ -1,4 +1,4 @@
-#compdef luciole
+#compdef lgl-luciole
 _arguments \
   '(- *)'{-h,--help}'[Show help]' \
   '(- *)'{-v,--version}'[Show version]' \

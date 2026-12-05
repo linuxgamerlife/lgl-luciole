@@ -23,7 +23,7 @@ namespace {
   // Other applications skip entries without a type, so a file of unknown type is recorded as plain data.
   void recordUse(GBookmarkFile* list, const luciole::RecentEdit& edit, GDateTime* now) {
     const char* uri = edit.uri.c_str();
-    g_bookmark_file_add_application(list, uri, "Luciole", "luciole %u");
+    g_bookmark_file_add_application(list, uri, "Luciole", "lgl-luciole %u");
     g_bookmark_file_set_mime_type(
         list, uri, edit.contentType.empty() ? "application/octet-stream" : edit.contentType.c_str()
     );

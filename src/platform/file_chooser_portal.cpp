@@ -10,7 +10,7 @@
 #include <string_view>
 
 namespace {
-  constexpr const char* kBusName = "org.freedesktop.impl.portal.desktop.luciole";
+  constexpr const char* kBusName = "org.freedesktop.impl.portal.desktop.lgl-luciole";
   constexpr const char* kObjectPath = "/org/freedesktop/portal/desktop";
   // Matches the default D-Bus call timeout: the activating caller has given up by then.
   constexpr guint kActivationTimeoutSeconds = 25;

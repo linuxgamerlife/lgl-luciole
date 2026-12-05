@@ -44,14 +44,14 @@ Setting a control back to the value from `config.toml` or the built-in default r
 
 | Data | Location |
 | --- | --- |
-| Base configuration (yours, optional) | `$XDG_CONFIG_HOME/luciole/config.toml` |
-| Overrides written by Settings | `$XDG_CONFIG_HOME/luciole/settings.toml` |
-| Palette from Noctalia (optional) | `$XDG_CONFIG_HOME/luciole/colors.toml` |
+| Base configuration (yours, optional) | `$XDG_CONFIG_HOME/lgl-luciole/config.toml` |
+| Overrides written by Settings | `$XDG_CONFIG_HOME/lgl-luciole/settings.toml` |
+| Palette from Noctalia (optional) | `$XDG_CONFIG_HOME/lgl-luciole/colors.toml` |
 | Pinned folders | `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` |
-| Sidebar layout, last window | `$XDG_STATE_HOME/luciole/state.toml` |
-| Per-folder view and sort | `$XDG_STATE_HOME/luciole/folder_views.toml` |
+| Sidebar layout, last window | `$XDG_STATE_HOME/lgl-luciole/state.toml` |
+| Per-folder view and sort | `$XDG_STATE_HOME/lgl-luciole/folder_views.toml` |
 | Thumbnails | `$XDG_CACHE_HOME/thumbnails/` |
-| Custom actions | `$XDG_DATA_HOME/luciole/scripts/` |
+| Custom actions | `$XDG_DATA_HOME/lgl-luciole/scripts/` |
 
 Unset variables fall back to `~/.config`, `~/.local/state`, `~/.cache` and `~/.local/share`. See [Configuration reference](configuration.md#files-and-precedence) for precedence, and [Custom scripts](scripts.md) for the scripts directory.
 
@@ -60,7 +60,7 @@ Unset variables fall back to `~/.config`, `~/.local/state`, `~/.cache` and `~/.l
 Check a configuration file without opening a window:
 
 ```sh
-luciole config validate /path/to/config.toml
+lgl-luciole config validate /path/to/config.toml
 ```
 
 The command reads only that file, ignores `settings.toml` and reports unknown keys as well as invalid values.

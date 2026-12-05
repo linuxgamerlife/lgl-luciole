@@ -11,7 +11,7 @@
 namespace luciole {
   // Noctalia's built-in palette: light for ColorScheme::Light, dark otherwise.
   Palette defaultPalette(ColorScheme scheme);
-  // $XDG_CONFIG_HOME/luciole/colors.toml
+  // $XDG_CONFIG_HOME/lgl-luciole/colors.toml
   std::filesystem::path palettePath();
   // Reads `[colors]` (Auto), `[dark]` or `[light]` with Noctalia template token keys and "#rrggbb"/"#rrggbbaa"
   // values over defaultPalette(scheme). Unknown keys are ignored. Dark and Light fall back to the built-in palette

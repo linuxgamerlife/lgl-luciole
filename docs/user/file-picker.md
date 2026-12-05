@@ -4,13 +4,13 @@ Luciole can provide the Open and Save dialogs of applications that use the FileC
 
 After choosing files or closing a picker, the requesting application becomes available again and any parent-window dimming ends.
 
-Install Luciole and `xdg-desktop-portal`, then select the `luciole` backend as described below. Keep your desktop's other portal backends for screen sharing, screenshots and other interfaces. This choice is separate from the default file manager; applications with their own dialogs keep them.
+Install Luciole and `xdg-desktop-portal`, then select the `lgl-luciole` backend as described below. Keep your desktop's other portal backends for screen sharing, screenshots and other interfaces. This choice is separate from the default file manager; applications with their own dialogs keep them.
 
 If you use [xdg-desktop-portal-umbriel](https://github.com/noctalia-dev/xdg-desktop-portal-umbriel), its configuration already prefers Luciole when installed, with GTK as the fallback. No override is needed unless another configuration takes precedence.
 
 ## File picker on other distributions
 
-Install your distribution's `xdg-desktop-portal` package alongside Luciole. The installation must include `share/xdg-desktop-portal/portals/luciole.portal` and its D-Bus service; an uninstalled development binary does not register the picker.
+Install your distribution's `xdg-desktop-portal` package alongside Luciole. The installation must include `share/xdg-desktop-portal/portals/lgl-luciole.portal` and its D-Bus service; an uninstalled development binary does not register the picker.
 
 Check your desktop name:
 
@@ -26,7 +26,7 @@ Under its existing `[preferred]` section, add or replace only the FileChooser en
 
 ```ini
 [preferred]
-org.freedesktop.impl.portal.FileChooser=luciole;gtk
+org.freedesktop.impl.portal.FileChooser=lgl-luciole;gtk
 ```
 
 Merge this entry into the copied file; do not replace the file, and keep its `default` and other interface preferences. The `gtk` fallback needs `xdg-desktop-portal-gtk`. You can omit it or use another installed backend such as `kde`.
@@ -36,7 +36,7 @@ If your session supplies no portal configuration, create `~/.config/xdg-desktop-
 ```ini
 [preferred]
 default=gtk
-org.freedesktop.impl.portal.FileChooser=luciole;gtk
+org.freedesktop.impl.portal.FileChooser=lgl-luciole;gtk
 ```
 
 Configure compositor-specific interfaces, such as screen sharing, through their own backend. Portal configuration files are selected as a whole; a new file does not inherit preferences from lower-priority files. See the upstream [configuration search rules](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html).
@@ -58,13 +58,13 @@ For a session without a portal configuration, this example supplies GTK for othe
     ];
     config.common = {
       default = [ "gtk" ];
-      "org.freedesktop.impl.portal.FileChooser" = [ "luciole" "gtk" ];
+      "org.freedesktop.impl.portal.FileChooser" = [ "lgl-luciole" "gtk" ];
     };
   };
 }
 ```
 
-Use the [flake input and argument setup](installation.md#add-the-flake-input). If you already configure portals, add Luciole to `extraPortals` and add the FileChooser preference to your session's configuration, keeping its other preferences and backend packages. For a managed GNOME configuration use `xdg.portal.config.gnome."org.freedesktop.impl.portal.FileChooser" = [ "luciole" "gtk" ];`. For KDE use `config.kde` with `[ "luciole" "kde" ]`. Keep the desktop's `default` and interface entries.
+Use the [flake input and argument setup](installation.md#add-the-flake-input). If you already configure portals, add Luciole to `extraPortals` and add the FileChooser preference to your session's configuration, keeping its other preferences and backend packages. For a managed GNOME configuration use `xdg.portal.config.gnome."org.freedesktop.impl.portal.FileChooser" = [ "lgl-luciole" "gtk" ];`. For KDE use `config.kde` with `[ "lgl-luciole" "kde" ]`. Keep the desktop's `default` and interface entries.
 
 `config.common` generates the generic `portals.conf`; it is not merged into desktop-specific files. A matching desktop-specific file in the same directory takes precedence, and a generic file can shadow a packaged desktop configuration in a lower-priority directory. Files in `~/.config/xdg-desktop-portal/` can also override the NixOS configuration. See the [NixOS portal options](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/config/xdg/portal.nix).
 
@@ -80,7 +80,7 @@ systemctl --user restart xdg-desktop-portal.service
 
 Restart the requesting application, then try its Open or Save dialog. The application must use the FileChooser portal, and it may need its own portal preference.
 
-The chooser has its own [view, hidden-file and preview settings](configuration.md#browser-preferences). Its windows use the Wayland app ID `dev.noctalia.luciole-chooser`, with a hidden desktop entry that reuses Luciole's icon, so compositor rules can target them without affecting ordinary windows.
+The chooser has its own [view, hidden-file and preview settings](configuration.md#browser-preferences). Its windows use the Wayland app ID `com.linuxgamerlife.lgl-luciole-chooser`, with a hidden desktop entry that reuses Luciole's icon, so compositor rules can target them without affecting ordinary windows.
 
 In Save dialogs, the filename field grows and shrinks with the window, using the space beside the application's options, file filter and action buttons. Validation and replacement messages share that space only while needed.
 

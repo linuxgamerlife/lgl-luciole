@@ -135,7 +135,7 @@ namespace {
   // The single lock file this test's writes created under the runtime directory.
   fs::path runtimeLock(const fs::path& runtime) {
     std::vector<fs::path> found;
-    for (const auto& item : fs::directory_iterator(runtime / "luciole" / "locks")) {
+    for (const auto& item : fs::directory_iterator(runtime / "lgl-luciole" / "locks")) {
       found.push_back(item.path());
     }
     TEST_CHECK(found.size() == 1 && found.front().filename().native().ends_with("-settings.toml.lock"));

@@ -7,9 +7,9 @@ Start Luciole, learn the window layout and pick up the shortcuts you will use mo
 ## Start Luciole
 
 ```sh
-luciole
-luciole /path/to/folder
-luciole 'file:///path/to/folder'
+lgl-luciole
+lgl-luciole /path/to/folder
+lgl-luciole 'file:///path/to/folder'
 ```
 
 Without an argument, Luciole opens Home. Pass one directory path or URI to start elsewhere. A relative path names a folder under the directory where you ran the command. Remote addresses need the matching system backend; see [Network folders](network.md).
@@ -18,10 +18,10 @@ All windows share one Luciole process. Starting `luciole` while it runs opens a 
 
 | Command | Effect |
 |---|---|
-| `luciole --help` | Show command syntax |
-| `luciole --version` | Show the version and build revision |
-| `luciole completions <shell>` | Print `bash`, `zsh` or `fish` completions |
-| `luciole config validate <file>` | Check one TOML settings file without opening a window |
+| `lgl-luciole --help` | Show command syntax |
+| `lgl-luciole --version` | Show the version and build revision |
+| `lgl-luciole completions <shell>` | Print `bash`, `zsh` or `fish` completions |
+| `lgl-luciole config validate <file>` | Check one TOML settings file without opening a window |
 
 Bash, Zsh and Fish completions are installed with Luciole.
 

@@ -7,8 +7,8 @@
 #include <utility>
 
 namespace {
-  constexpr const char* kBusName = "dev.noctalia.luciole";
-  constexpr const char* kObjectPath = "/dev/noctalia/luciole";
+  constexpr const char* kBusName = "com.linuxgamerlife.lgl-luciole";
+  constexpr const char* kObjectPath = "/com/linuxgamerlife/lgl_luciole";
   constexpr const char* kInterface = "org.freedesktop.Application";
   constexpr guint32 kDoNotQueue = 4;
   constexpr guint32 kPrimaryOwner = 1;

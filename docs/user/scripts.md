@@ -4,7 +4,7 @@ Add your own executable scripts to the context menu to act on the selected files
 
 ## Install a script
 
-1. Choose **Scripts → Open Scripts Folder** from a file or folder background menu. It opens, or creates, `$XDG_DATA_HOME/luciole/scripts/`, which is `~/.local/share/luciole/scripts/` by default.
+1. Choose **Scripts → Open Scripts Folder** from a file or folder background menu. It opens, or creates, `$XDG_DATA_HOME/lgl-luciole/scripts/`, which is `~/.local/share/lgl-luciole/scripts/` by default.
 2. Place your executable script there.
 3. Reopen the **Scripts** submenu to see it.
 

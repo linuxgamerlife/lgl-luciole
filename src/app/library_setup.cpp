@@ -12,7 +12,7 @@
 namespace luciole {
   void initializeLibrary() {
     // lib finds assets via LUCIOLE_APP_ASSETS_DIR, then beside the binary (build tree), then the install prefix.
-    setApplicationIdentity({.name = "luciole", .envPrefix = "LUCIOLE"});
+    setApplicationIdentity({.name = "lgl-luciole", .envPrefix = "LUCIOLE"});
     i18n::Service::instance().init();
     Style::setRtl(i18n::Service::instance().rtl());
     setUiStrings({

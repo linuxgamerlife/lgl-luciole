@@ -300,7 +300,7 @@ luciole::Location luciole::scriptsDirectory() {
   if (!base.is_absolute()) {
     throwFileError(FileErrorKind::InvalidArgument, i18n::tr("launch.desktop-entry.data-dir-relative"));
   }
-  return Location::fromPath((base / "luciole/scripts").native());
+  return Location::fromPath((base / "lgl-luciole/scripts").native());
 }
 
 luciole::ScriptListing luciole::listScripts(const CancelToken& token) {

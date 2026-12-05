@@ -40,7 +40,7 @@ SETTLE_TIMEOUT = 60.0
 LUCIOLE = {
     "command": ["{binary}", "{dir}"],
     "views": ["list", "grid"],
-    "files": {view: {"config/luciole/config.toml": f'[browser]\nview_mode = "{view}"\n'} for view in ("list", "grid")},
+    "files": {view: {"config/lgl-luciole/config.toml": f'[browser]\nview_mode = "{view}"\n'} for view in ("list", "grid")},
     "env": {
         "LUCIOLE_STARTUP_TRACE": "1",
     },

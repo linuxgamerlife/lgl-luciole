@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Regenerate the user-guide screenshots in docs/user/assets/.
 #
-# Usage: tools/screenshots.sh [luciole-binary]
+# Usage: tools/screenshots.sh [lgl-luciole-binary]
 #
 # Runs the binary inside a nested Umbriel session with a throwaway home, config
 # and D-Bus session, so nothing of the user's desktop or settings is touched.
 # Shots use the Ayu dark palette (tools/screenshots/ayu-dark.json), rendered into
-# luciole's colors.toml by `noctalia theme`, so they stand out from the docs site's
+# lgl-luciole colors.toml by `noctalia theme`, so they stand out from the docs site's
 # own Noctalia palette. Needs: noctalia, umbriel, grim, wtype, wlrctl, magick, cwebp,
 # and a running Wayland session to nest in. ICON_THEME overrides Rose-Pine-Plus-Dark.
 # Timing based: raise PAUSE if a shot comes out half drawn.
 set -euo pipefail
 
-bin=${1:-build-debug/luciole}
+bin=${1:-build-debug/lgl-luciole}
 PAUSE=${PAUSE:-2}
 # Window corner radius in output pixels.
 RADIUS=${RADIUS:-7}
@@ -42,7 +42,7 @@ if [[ ${SHOTS_INNER:-} ]]; then
     echo "wrote $SHOTS_OUT/$1.webp"
   }
   start() { # folder
-    pkill -x luciole 2>/dev/null || true
+    pkill -x lgl-luciole 2>/dev/null || true
     sleep 1 # let the previous instance release its D-Bus name
     "$SHOTS_BIN" "$1" &
     for _ in $(seq 50); do
@@ -56,7 +56,7 @@ if [[ ${SHOTS_INNER:-} ]]; then
   umbriel output-create shots "${OUTPUT:-1280x800@60}"
   sleep 1 # the new output must exist before it can take focus
   umbriel msg output-focus-right
-  trap 'pkill -x luciole; kill "$PPID"' EXIT # always end the nested compositor, even on failure
+  trap 'pkill -x lgl-luciole; kill "$PPID"' EXIT # always end the nested compositor, even on failure
   pictures=$HOME/Pictures
 
   start "$pictures"
@@ -98,7 +98,7 @@ out=$root/docs/user/assets
 bin=$(realpath "$bin")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$out" "$tmp"/{home,config/luciole,cache,data,state,run}
+mkdir -p "$out" "$tmp"/{home,config/lgl-luciole,cache,data,state,run}
 chmod 700 "$tmp/run"
 home=$tmp/home
 
@@ -116,13 +116,13 @@ XDG_VIDEOS_DIR="\$HOME/Videos"
 EOF
 mkdir -p "$tmp/config/gtk-3.0"
 printf 'file://%s/Projects Projects\nfile://%s/Reports Reports\n' "$home" "$home" >"$tmp/config/gtk-3.0/bookmarks"
-printf '[browser]\nview_mode = "grid"\n' >"$tmp/config/luciole/config.toml"
+printf '[browser]\nview_mode = "grid"\n' >"$tmp/config/lgl-luciole/config.toml"
 
-# Render luciole/colors.toml from the Ayu dark palette into the throwaway config.
+# Render lgl-luciole/colors.toml from the Ayu dark palette into the throwaway config.
 HOME=$home XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" \
   XDG_CACHE_HOME="$tmp/cache" noctalia theme --theme-json "$root/tools/screenshots/ayu-dark.json" \
   --builtin-config --default-mode dark >/dev/null 2>&1
-[[ -f $tmp/config/luciole/colors.toml ]] || { echo "noctalia theme did not write luciole/colors.toml" >&2; exit 1; }
+[[ -f $tmp/config/lgl-luciole/colors.toml ]] || { echo "noctalia theme did not write lgl-luciole/colors.toml" >&2; exit 1; }
 
 # The icon theme comes from the desktop settings (GSettings, here a plain key file); the theme
 # itself is found through the real data dir.
