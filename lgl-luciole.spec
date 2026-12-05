@@ -14,7 +14,7 @@
 
 Name:           lgl-luciole
 Version:        1.0.0
-Release:        6
+Release:        7
 Summary:        Native Wayland file manager using Noctalia rendering and controls
 License:        MIT
 URL:            https://github.com/noctalia-dev/luciole
@@ -88,6 +88,8 @@ helpers listed as Recommends.
 %doc README.md
 
 %changelog
+* Sat Dec 05 2026 lgl <lgl@localhost> - 1.0.0-7
+- Fix terminal focus, exit and input handling
 * Sat Dec 05 2026 lgl <lgl@localhost> - 1.0.0-6
 - Use a 1px sidebar divider and drop the terminal command label
 * Sat Dec 05 2026 lgl <lgl@localhost> - 1.0.0-5
