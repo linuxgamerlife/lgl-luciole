@@ -147,3 +147,22 @@ std::string luciole::terminal_keys::encode(const KeyboardEvent& event) {
   }
   return out;
 }
+
+bool luciole::terminal_keys::mayLeavePartialLine(
+    std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers
+) {
+  const bool ctrl = (modifiers & KeyMod::Ctrl) != 0;
+  const bool alt = (modifiers & KeyMod::Alt) != 0;
+  const bool super = (modifiers & KeyMod::Super) != 0;
+  if (alt || super) {
+    return false;
+  }
+  if (ctrl) {
+    return sym == XKB_KEY_r || sym == XKB_KEY_R || sym == XKB_KEY_p || sym == XKB_KEY_P || sym == XKB_KEY_n
+        || sym == XKB_KEY_N;
+  }
+  if (sym == XKB_KEY_Tab || sym == XKB_KEY_ISO_Left_Tab || sym == XKB_KEY_Up || sym == XKB_KEY_Down) {
+    return true;
+  }
+  return utf32 >= 0x20U && utf32 != 0x7FU;
+}

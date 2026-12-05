@@ -1022,9 +1022,15 @@
   "terminal": {
     "panel": {
       "close": "Close Terminal",
-      "exited": "Shell exited.",
       "failed": "Could not start a shell: {message}",
-      "resize": "Resize terminal panel; Up/Down adjusts, Home resets"
+      "paste": {
+        "confirm": "Paste",
+        "message": "The clipboard contains a line break or control characters. Pasting writes them to the shell, which may run commands.",
+        "title": "Paste into Terminal?",
+        "too-large": "The pasted text is too large for the terminal."
+      },
+      "resize": "Resize terminal panel; Up/Down adjusts, Home resets",
+      "write-dropped": "Terminal input buffer is full; some input was dropped."
     }
   },
   "launch": {

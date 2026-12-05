@@ -73,6 +73,33 @@ namespace {
     TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Shift_L)).empty());
   }
 
+  void testMayLeavePartialLine() {
+    const auto pends = [](std::uint32_t sym, std::uint32_t utf32 = 0, std::uint32_t modifiers = 0) {
+      return luciole::terminal_keys::mayLeavePartialLine(sym, utf32, modifiers);
+    };
+    TEST_CHECK(pends(XKB_KEY_a, 'a'));
+    TEST_CHECK(pends(XKB_KEY_space, ' '));
+    TEST_CHECK(pends(XKB_KEY_eacute, 0x00E9));
+    TEST_CHECK(pends(XKB_KEY_Tab, '\t'));
+    TEST_CHECK(pends(XKB_KEY_ISO_Left_Tab, 0, KeyMod::Shift));
+    TEST_CHECK(pends(XKB_KEY_Up));
+    TEST_CHECK(pends(XKB_KEY_Down));
+    TEST_CHECK(pends(XKB_KEY_r, 'r', KeyMod::Ctrl));
+    TEST_CHECK(pends(XKB_KEY_p, 'p', KeyMod::Ctrl));
+    TEST_CHECK(pends(XKB_KEY_n, 'n', KeyMod::Ctrl));
+    TEST_CHECK(!pends(XKB_KEY_Return));
+    TEST_CHECK(!pends(XKB_KEY_KP_Enter));
+    TEST_CHECK(!pends(XKB_KEY_c, 'c', KeyMod::Ctrl));
+    TEST_CHECK(!pends(XKB_KEY_Left));
+    TEST_CHECK(!pends(XKB_KEY_Right));
+    TEST_CHECK(!pends(XKB_KEY_Home));
+    TEST_CHECK(!pends(XKB_KEY_End));
+    TEST_CHECK(!pends(XKB_KEY_BackSpace));
+    TEST_CHECK(!pends(XKB_KEY_Delete));
+    TEST_CHECK(!pends(XKB_KEY_a, 'a', KeyMod::Alt));
+    TEST_CHECK(!pends(XKB_KEY_a, 'a', KeyMod::Super));
+  }
+
   void testShellResolution() {
     const auto available = [](std::string_view name) { return name == "bash"; };
     const auto found = luciole::resolveShell("bash", "/bin/zsh", available);
@@ -96,6 +123,7 @@ int main() {
   testSpecialKeys();
   testFunctionKeys();
   testIgnored();
+  testMayLeavePartialLine();
   testShellResolution();
   return 0;
 }

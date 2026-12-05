@@ -1240,10 +1240,12 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
 }
 
 void BrowserPage::keyboard(const KeyboardEvent& event) {
-  if (m_terminalPanel.focused()) {
+  if (m_terminalPanel.focused() && !popup() && !overlay()) {
     if (event.pressed && !event.preedit
         && luciole::keybindMatches(luciole::KeybindCommand::TerminalPanel, event.sym, event.modifiers)) {
-      m_terminalPanel.close();
+      if (!event.repeat) {
+        m_terminalPanel.close();
+      }
       return;
     }
     m_terminalPanel.key(event);

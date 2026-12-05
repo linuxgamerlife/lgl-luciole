@@ -2,6 +2,7 @@
 
 #include "fs/posix_fd.h"
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
@@ -23,10 +24,17 @@ namespace luciole {
   // A shell command changing to `path`, single-quoted with no expansion.
   std::string cdCommand(std::string_view path);
 
+  // Clipboard text as PTY input: C0 controls except TAB, CR and LF are dropped and LF becomes CR.
+  std::string pasteBytes(std::string_view text);
+  // True when `text` holds a line break or another C0 control, which pasteBytes() would execute or alter.
+  bool pasteNeedsConfirmation(std::string_view text);
+
   // A shell running on a pseudo-terminal. The child gets its own session and the
   // slave as controlling terminal; the parent keeps only the non-blocking master.
   class TerminalPty {
   public:
+    static constexpr std::size_t kMaximumPendingBytes = 64 * 1024;
+
     TerminalPty() = default;
     ~TerminalPty();
     TerminalPty(const TerminalPty&) = delete;
@@ -35,7 +43,13 @@ namespace luciole {
     // Starts the shell chosen by `choice` in `cwd`, inheriting the environment.
     // Throws FileErrorException when no terminal can be created.
     void start(const std::optional<std::string>& cwd, std::string_view choice = "auto");
-    void write(std::string_view bytes);
+    // Accepts as much as the queue allows and returns the accepted prefix length.
+    std::size_t write(std::string_view bytes);
+    // Writes buffered bytes that were deferred on EAGAIN.
+    void flush();
+    // True while a nonblocking write could not accept all bytes.
+    bool hasPendingWrites() const noexcept { return pendingWriteBytes() > 0; }
+    std::size_t pendingWriteBytes() const noexcept { return m_pending.size() - m_pendingOffset; }
     void resize(unsigned short columns, unsigned short rows);
     // True while the child has not been reaped.
     bool running() const { return m_pid > 0; }
@@ -53,5 +67,7 @@ namespace luciole {
   private:
     Fd m_master;
     pid_t m_pid = -1;
+    std::string m_pending;
+    std::size_t m_pendingOffset = 0;
   };
 } // namespace luciole

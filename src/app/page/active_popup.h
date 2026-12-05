@@ -33,6 +33,7 @@ public:
     Mount,
     DriveRemoval,
     RunProgram,
+    TerminalPaste,
     Operations,
     OperationDetails,
     SeparatorHeading,

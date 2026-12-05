@@ -22,12 +22,14 @@ public:
 
   using OutputCallback = std::function<void(std::string_view)>;
   using SizeCallback = std::function<void(int columns, int rows)>;
+  using FocusRequestCallback = std::function<void()>;
 
   explicit TerminalView(float fontSize = 12.0F);
 
   void setFontSize(float fontSize);
   void setOutputCallback(OutputCallback callback);
   void setSizeCallback(SizeCallback callback);
+  void setFocusRequestCallback(FocusRequestCallback callback);
   void feed(std::string_view bytes);
   void clear();
 
@@ -67,5 +69,6 @@ private:
   int m_lastScrollback = 0;
   OutputCallback m_output;
   SizeCallback m_sizeChanged;
+  FocusRequestCallback m_focusRequest;
   Signal<>::ScopedConnection m_paletteConnection;
 };

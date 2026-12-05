@@ -105,8 +105,17 @@ TerminalView::TerminalView(float fontSize)
     if (steps == 0.0F) {
       return false;
     }
+    if (!focused() && m_focusRequest) {
+      m_focusRequest();
+    }
     scrollBy(static_cast<int>(std::lround(-steps * static_cast<float>(kWheelScrollLines))));
     return true;
+  });
+
+  setOnPress([this](const PointerData& data) {
+    if (data.pressed && !focused() && m_focusRequest) {
+      m_focusRequest();
+    }
   });
 
   setOnKeyDown([this](const KeyData& data) {
@@ -170,6 +179,10 @@ void TerminalView::setSizeCallback(SizeCallback callback) {
   if (m_sizeChanged) {
     m_sizeChanged(m_session.columns(), m_session.rows());
   }
+}
+
+void TerminalView::setFocusRequestCallback(FocusRequestCallback callback) {
+  m_focusRequest = std::move(callback);
 }
 
 void TerminalView::feed(std::string_view bytes) {

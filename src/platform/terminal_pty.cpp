@@ -2,7 +2,9 @@
 
 #include "fs/file_error.h"
 
+#include <array>
 #include <cerrno>
+#include <climits>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -17,17 +19,23 @@
 #include <utility>
 #include <vector>
 
+extern char** environ;
+
 namespace {
-  bool executableInPath(std::string_view name) {
+  std::optional<std::string> executablePath(std::string_view name) {
     if (name.empty()) {
-      return false;
+      return std::nullopt;
     }
     if (name.contains('/')) {
-      return ::access(std::string(name).c_str(), X_OK) == 0;
+      std::string path(name);
+      if (::access(path.c_str(), X_OK) == 0) {
+        return path;
+      }
+      return std::nullopt;
     }
     const char* path = ::getenv("PATH");
     if (path == nullptr) {
-      return false;
+      return std::nullopt;
     }
     std::string_view entries(path);
     while (true) {
@@ -37,13 +45,43 @@ namespace {
       candidate += '/';
       candidate += name;
       if (::access(candidate.c_str(), X_OK) == 0) {
-        return true;
+        return candidate;
       }
       if (separator == std::string_view::npos) {
-        return false;
+        return std::nullopt;
       }
       entries.remove_prefix(separator + 1);
     }
+  }
+
+  bool executableInPath(std::string_view name) { return executablePath(name).has_value(); }
+
+  std::string absolutePath(std::string path) {
+    if (path.empty() || path.front() == '/') {
+      return path;
+    }
+    std::array<char, PATH_MAX> buffer{};
+    if (::getcwd(buffer.data(), buffer.size()) == nullptr) {
+      return path;
+    }
+    std::string result(buffer.data());
+    result += '/';
+    result += path;
+    return result;
+  }
+
+  std::vector<std::string> childEnvironment() {
+    std::vector<std::string> values;
+    for (char** item = ::environ; item != nullptr && *item != nullptr; ++item) {
+      const std::string_view entry(*item);
+      if (entry.starts_with("TERM=") || entry.starts_with("COLORTERM=")) {
+        continue;
+      }
+      values.emplace_back(entry);
+    }
+    values.emplace_back("TERM=xterm-256color");
+    values.emplace_back("COLORTERM=truecolor");
+    return values;
   }
 
   void setChildTerminal(int slave) {
@@ -89,6 +127,41 @@ std::string luciole::cdCommand(std::string_view path) {
   return command;
 }
 
+std::string luciole::pasteBytes(std::string_view text) {
+  std::string bytes;
+  bytes.reserve(text.size());
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const char c = text[index];
+    const auto value = static_cast<unsigned char>(c);
+    if (c == '\r') {
+      bytes.push_back('\r');
+      if (index + 1 < text.size() && text[index + 1] == '\n') {
+        ++index;
+      }
+      continue;
+    }
+    if (value == '\n') {
+      bytes.push_back('\r');
+      continue;
+    }
+    if (value < 0x20 && value != '\t') {
+      continue;
+    }
+    bytes.push_back(c);
+  }
+  return bytes;
+}
+
+bool luciole::pasteNeedsConfirmation(std::string_view text) {
+  for (const char c : text) {
+    const auto value = static_cast<unsigned char>(c);
+    if (value < 0x20 && value != '\t') {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool luciole::TerminalPty::foregroundIsShell() const {
   if (m_pid <= 0 || m_master.get() < 0) {
     return false;
@@ -107,6 +180,25 @@ void luciole::TerminalPty::start(const std::optional<std::string>& cwd, std::str
   if (shell.explicitChoiceMissing) {
     std::println(stderr, "lgl-luciole: warning: shell '{}' is not available; using {}", choice, shell.command);
   }
+  std::string executable = executablePath(shell.command).value_or(std::string{});
+  executable = absolutePath(std::move(executable));
+  if (executable.empty() || ::access(executable.c_str(), X_OK) != 0) {
+    executable = "/bin/sh";
+  }
+  std::vector<char> argument0(shell.command.begin(), shell.command.end());
+  argument0.push_back('\0');
+  char* arguments[] = {argument0.data(), nullptr};
+  std::vector<std::string> environment = childEnvironment();
+  std::vector<char*> environmentPointers;
+  environmentPointers.reserve(environment.size() + 1);
+  for (auto& entry : environment) {
+    environmentPointers.push_back(entry.data());
+  }
+  environmentPointers.push_back(nullptr);
+  std::string cwdWarning;
+  if (cwd) {
+    cwdWarning = "lgl-luciole: warning: cannot change directory to '" + *cwd + "'\n";
+  }
   struct winsize size{};
   size.ws_col = 80;
   size.ws_row = 24;
@@ -116,6 +208,7 @@ void luciole::TerminalPty::start(const std::optional<std::string>& cwd, std::str
     throwErrno(errno);
   }
   m_master = Fd(master);
+  (void)::fcntl(master, F_SETFD, FD_CLOEXEC);
   const pid_t pid = ::fork();
   if (pid < 0) {
     const int error = errno;
@@ -130,15 +223,10 @@ void luciole::TerminalPty::start(const std::optional<std::string>& cwd, std::str
       ::_exit(127);
     }
     ::close(slave);
-    if (cwd && ::chdir(cwd->c_str()) != 0) {
-      std::println(stderr, "lgl-luciole: warning: cannot change directory to '{}': {}", *cwd, std::strerror(errno));
+    if (cwd && ::chdir(cwd->c_str()) != 0 && !cwdWarning.empty()) {
+      (void)::write(STDERR_FILENO, cwdWarning.data(), cwdWarning.size());
     }
-    (void)::setenv("TERM", "xterm-256color", 1);
-    (void)::setenv("COLORTERM", "truecolor", 1);
-    std::vector<char> name(shell.command.begin(), shell.command.end());
-    name.push_back('\0');
-    char* arguments[] = {name.data(), nullptr};
-    ::execvp(shell.command.c_str(), arguments);
+    ::execve(executable.c_str(), arguments, environmentPointers.data());
     ::_exit(127);
   }
   ::close(slave);
@@ -149,25 +237,56 @@ void luciole::TerminalPty::start(const std::optional<std::string>& cwd, std::str
   m_pid = pid;
 }
 
-void luciole::TerminalPty::write(std::string_view bytes) {
+std::size_t luciole::TerminalPty::write(std::string_view bytes) {
+  if (m_master.get() < 0) {
+    return 0;
+  }
+  if (m_pendingOffset > 0) {
+    m_pending.erase(0, m_pendingOffset);
+    m_pendingOffset = 0;
+  }
+  std::size_t accepted = 0;
+  while (accepted < bytes.size()) {
+    flush();
+    if (m_pending.size() >= kMaximumPendingBytes) {
+      break;
+    }
+    const std::size_t room = kMaximumPendingBytes - m_pending.size();
+    const std::size_t remaining = bytes.size() - accepted;
+    const std::size_t chunk = remaining < room ? remaining : room;
+    m_pending.append(bytes.data() + accepted, chunk);
+    accepted += chunk;
+  }
+  flush();
+  return accepted;
+}
+
+void luciole::TerminalPty::flush() {
   const int fd = m_master.get();
   if (fd < 0) {
     return;
   }
-  std::size_t offset = 0;
-  while (offset < bytes.size()) {
-    const auto count = ::write(fd, bytes.data() + offset, bytes.size() - offset);
+  while (m_pendingOffset < m_pending.size()) {
+    const auto count =
+        ::write(fd, m_pending.data() + m_pendingOffset, m_pending.size() - m_pendingOffset);
     if (count < 0) {
       if (errno == EINTR) {
         continue;
       }
+      if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        return;
+      }
+      m_pending.clear();
+      m_pendingOffset = 0;
       return;
     }
     if (count == 0) {
       return;
     }
-    offset += static_cast<std::size_t>(count);
+    m_pendingOffset += static_cast<std::size_t>(count);
   }
+  m_pending.clear();
+  m_pendingOffset = 0;
 }
 
 void luciole::TerminalPty::resize(unsigned short columns, unsigned short rows) {
@@ -196,6 +315,8 @@ bool luciole::TerminalPty::reap() {
 
 void luciole::TerminalPty::kill() {
   const pid_t pid = std::exchange(m_pid, -1);
+  m_pending.clear();
+  m_pendingOffset = 0;
   (void)m_master.close();
   if (pid <= 0) {
     return;

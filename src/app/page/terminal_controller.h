@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Box;
@@ -76,7 +77,7 @@ public:
 private:
   class MasterPollSource final : public PollSource {
   public:
-    void watch(int fd, std::function<void()> callback);
+    void watch(int fd, std::function<void()> callback, std::function<bool()> wantsWrite);
     void clear();
     int fd() const noexcept { return m_fd; }
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
@@ -87,12 +88,17 @@ private:
   private:
     int m_fd = -1;
     std::function<void()> m_callback;
+    std::function<bool()> m_wantsWrite;
   };
 
   int maximumHeight() const;
   int clampHeight(int height) const;
   void resize(int height, bool persist);
   void pushPtySize(int columns, int rows);
+  void writeKeyInput(std::string_view bytes);
+  void writePaste(std::string_view bytes);
+  void restoreFocus();
+  void confirmPaste(std::string bytes);
   void pump();
   void restartSession(std::optional<std::string> cwd);
   void stopSession();
@@ -122,6 +128,8 @@ private:
   int m_ptyRows = 24;
   std::string m_lastSyncedPath;  std::string m_sentPath;
   std::string m_shellPath;
+  bool m_inputPending = false;
+  bool m_keyMayLeavePartialLine = false;
   TimerManager::TimerId m_directoryTimer = 0;
   bool m_syncingFromTerminal = false;
 };

@@ -1,5 +1,6 @@
 #include "app/page/terminal_controller.h"
 
+#include "app/page/active_popup.h"
 #include "app/page/page_context.h"
 #include "browser/browser_controller.h"
 #include "browser/directory_model.h"
@@ -13,9 +14,13 @@
 #include "fs/location.h"
 #include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
+#include "platform/terminal_keys.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/browser/action_shortcuts.h"
 #include "ui/builders.h"
+#include "ui/controls/button.h"
+#include "ui/controls/label.h"
+#include "ui/dialogs/dialog_chrome.h"
 #include "ui/palette.h"
 #include "ui/terminal_view.h"
 #include "wayland/wayland_seat.h"
@@ -30,6 +35,9 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
+  // Matches the text clipboard limit.
+  constexpr std::size_t kTerminalPasteLimit = 1024 * 1024;
+
   std::string_view shellChoice(luciole::TerminalShell shell) {
     switch (shell) {
     case luciole::TerminalShell::Bash:
@@ -74,19 +82,27 @@ void TerminalPollRegistry::dispatch(const std::vector<pollfd>& fds, std::size_t 
   }
 }
 
-void TerminalController::MasterPollSource::watch(int fd, std::function<void()> callback) {
+void TerminalController::MasterPollSource::watch(
+    int fd, std::function<void()> callback, std::function<bool()> wantsWrite
+) {
   m_fd = fd;
   m_callback = std::move(callback);
+  m_wantsWrite = std::move(wantsWrite);
 }
 
 void TerminalController::MasterPollSource::clear() {
   m_fd = -1;
   m_callback = {};
+  m_wantsWrite = {};
 }
 
 void TerminalController::MasterPollSource::doAddPollFds(std::vector<pollfd>& fds) {
   if (m_fd >= 0) {
-    fds.push_back({.fd = m_fd, .events = POLLIN, .revents = 0});
+    short events = POLLIN;
+    if (m_wantsWrite && m_wantsWrite()) {
+      events |= POLLOUT;
+    }
+    fds.push_back({.fd = m_fd, .events = events, .revents = 0});
   }
 }
 
@@ -94,8 +110,11 @@ void TerminalController::MasterPollSource::dispatch(const std::vector<pollfd>& f
   if (m_fd < 0 || m_callback == nullptr || startIdx >= fds.size()) {
     return;
   }
-  if ((fds[startIdx].revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
-    m_callback();
+  if ((fds[startIdx].revents & (POLLIN | POLLOUT | POLLHUP | POLLERR)) != 0) {
+    const std::function<void()> callback = m_callback;
+    if (callback) {
+      callback();
+    }
   }
 }
 
@@ -153,8 +172,13 @@ std::unique_ptr<Flex> TerminalController::build() {
   auto view = std::make_unique<TerminalView>(m_fontSize);
   m_view = view.get();
   m_view->setFlexGrow(1.0F);
-  m_view->setOutputCallback([this](std::string_view bytes) { m_pty.write(bytes); });
+  m_view->setOutputCallback([this](std::string_view bytes) { writeKeyInput(bytes); });
   m_view->setSizeCallback([this](int columns, int rows) { pushPtySize(columns, rows); });
+  m_view->setFocusRequestCallback([this] {
+    if (m_view != nullptr) {
+      m_page.dispatcher().setFocus(m_view);
+    }
+  });
 
   auto panel = ui::column(
       {.out = &m_panel,
@@ -265,8 +289,6 @@ void TerminalController::applySettings(
   if (before.terminalFollowDirectory != after.terminalFollowDirectory) {
     if (after.terminalFollowDirectory) {
       startDirectoryPoll();
-    } else {
-      stopDirectoryPoll();
     }
   }
   if (before.terminalShell != after.terminalShell && m_open) {
@@ -296,13 +318,15 @@ void TerminalController::syncLocation(const luciole::Location& location) {
   if (!native || *native == m_lastSyncedPath) {
     return;
   }
-  m_lastSyncedPath = *native;
-  if (m_syncingFromTerminal || !m_open || !followDirectoryEnabled() || !m_pty.running()
-      || !m_pty.foregroundIsShell() || *native == m_sentPath) {
+  if (m_syncingFromTerminal || !m_open || m_inputPending || !followDirectoryEnabled() || !m_pty.running()
+      || m_pty.hasPendingWrites() || !m_pty.foregroundIsShell() || *native == m_sentPath) {
     return;
   }
-  m_sentPath = *native;
-  m_pty.write(luciole::cdCommand(*native));
+  const std::string command = luciole::cdCommand(*native);
+  if (m_pty.write(command) == command.size()) {
+    m_sentPath = *native;
+    m_lastSyncedPath = *native;
+  }
 }
 
 void TerminalController::pushPtySize(int columns, int rows) {
@@ -342,24 +366,121 @@ void TerminalController::key(const KeyboardEvent& event) {
   if (event.pressed && !event.preedit
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Shift)) == (KeyMod::Ctrl | KeyMod::Shift)
       && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V)) {
-    if (const auto text = m_page.clipboard().clipboardText(); text.has_value()) {
-      std::string bytes = *text;
-      std::ranges::replace(bytes, '\n', '\r');
-      m_pty.write(bytes);
+    if (const auto text = m_page.clipboard().clipboardText(); text.has_value() && !text->empty()) {
+      if (text->size() > kTerminalPasteLimit) {
+        m_page.actionError(i18n::tr("terminal.panel.paste.too-large"));
+        return;
+      }
+      std::string bytes = luciole::pasteBytes(*text);
+      if (luciole::pasteNeedsConfirmation(*text)) {
+        confirmPaste(std::move(bytes));
+      } else {
+        writePaste(bytes);
+      }
     }
     return;
   }
   if (m_view != nullptr) {
+    m_keyMayLeavePartialLine =
+        luciole::terminal_keys::mayLeavePartialLine(event.sym, event.utf32, event.modifiers);
     m_view->dispatchKey(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+    m_keyMayLeavePartialLine = false;
+  }
+}
+
+void TerminalController::writeKeyInput(std::string_view bytes) {
+  if (bytes.empty()) {
+    return;
+  }
+  const std::size_t accepted = m_pty.write(bytes);
+  if (accepted < bytes.size()) {
+    m_inputPending = true;
+    if (m_pty.fd() >= 0) {
+      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+    }
+    return;
+  }
+  if (bytes.find('\x03') != std::string_view::npos || bytes.find_first_of("\r\n") != std::string_view::npos) {
+    m_inputPending = false;
+  } else if (m_keyMayLeavePartialLine) {
+    m_inputPending = true;
+  }
+}
+
+void TerminalController::writePaste(std::string_view bytes) {
+  if (bytes.empty()) {
+    return;
+  }
+  const std::size_t accepted = m_pty.write(bytes);
+  if (accepted < bytes.size()) {
+    m_inputPending = true;
+    if (m_pty.fd() >= 0) {
+      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+    }
+    return;
+  }
+  const auto lastBreak = bytes.find_last_of("\r\n");
+  m_inputPending = lastBreak == std::string_view::npos || lastBreak + 1 < bytes.size();
+}
+
+void TerminalController::restoreFocus() {
+  if (!m_page.active()) {
+    return;
+  }
+  if (m_open && m_view != nullptr) {
+    m_page.dispatcher().setFocus(m_view);
+  } else {
+    m_page.focusFileList();
+  }
+}
+
+void TerminalController::confirmPaste(std::string bytes) {
+  auto root = ui::column({.align = FlexAlign::Stretch});
+  luciole::applyDialogStyle(*root);
+  root->addChild(luciole::dialogHeader(
+      i18n::tr("terminal.panel.paste.title"), "clipboard", [this] { m_page.dismissPopup(); }
+  ));
+  root->addChild(ui::label(
+      {.text = i18n::tr("terminal.panel.paste.message"),
+       .maxLines = 4,
+       .configure = [](Label& label) { label.setUseMarkup(false); }}
+  ));
+  auto buttons = ui::row({.justify = FlexJustify::End, .gap = Style::spaceSm});
+  auto cancel = ui::button(
+      {.text = i18n::tr("common.cancel"), .variant = ButtonVariant::Default, .onClick = [this] { m_page.dismissPopup(); }}
+  );
+  auto* focus = cancel.get();
+  buttons->addChild(std::move(cancel));
+  buttons->addChild(ui::button(
+      {.text = i18n::tr("terminal.panel.paste.confirm"),
+       .variant = ButtonVariant::Primary,
+       .onClick = [this, bytes = std::move(bytes)]() mutable {
+         m_page.dismissPopup();
+         if (m_open) {
+           writePaste(bytes);
+         }
+       }}
+  ));
+  root->addChild(std::move(buttons));
+  m_page.showDialog(std::move(root), DialogWidth::Small);
+  if (m_page.popupSurface()) {
+    m_page.activePopup().bind(ActivePopup::Kind::TerminalPaste, [this] { restoreFocus(); });
+    m_page.popupDispatcher().setFocus(focus->inputArea());
   }
 }
 
 void TerminalController::toggle() {
-  if (m_open) {
-    close();
-  } else {
+  if (!m_open) {
     open(true);
+    return;
   }
+  if (!focused()) {
+    if (m_view != nullptr) {
+      m_page.dispatcher().setFocus(m_view);
+    }
+    return;
+  }
+  close();
 }
 
 void TerminalController::open(bool focus) {
@@ -392,6 +513,7 @@ void TerminalController::open(bool focus) {
 
 void TerminalController::restartSession(std::optional<std::string> cwd) {
   stopSession();
+  m_inputPending = false;
   if (m_view != nullptr) {
     m_view->clear();
   }
@@ -406,7 +528,9 @@ void TerminalController::restartSession(std::optional<std::string> cwd) {
     }
   }
   if (m_pty.fd() >= 0) {
-    m_poll.watch(m_pty.fd(), [this] { pump(); });
+    m_poll.watch(
+        m_pty.fd(), [this] { pump(); }, [this] { return m_pty.hasPendingWrites(); }
+    );
     TerminalPollRegistry::instance().attach(m_poll);
     m_pollAttached = true;
   }
@@ -416,6 +540,9 @@ void TerminalController::restartSession(std::optional<std::string> cwd) {
 void TerminalController::close() {
   if (!m_open) {
     return;
+  }
+  if (m_page.activePopup().kind() == ActivePopup::Kind::TerminalPaste) {
+    m_page.closePopup();
   }
   stopSession();
   m_open = false;
@@ -436,6 +563,7 @@ void TerminalController::pump() {
   if (fd < 0 || m_view == nullptr) {
     return;
   }
+  m_pty.flush();
   std::array<char, 4096> buffer{};
   bool exited = false;
   while (true) {
@@ -456,9 +584,9 @@ void TerminalController::pump() {
     }
     break;
   }
-  if (exited) {
-    stopSession();
-    m_view->feed(i18n::tr("terminal.panel.exited") + "\n");
+  if (exited || m_pty.reap()) {
+    close();
+    return;
   }
   m_page.surface().requestUpdate();
 }
@@ -477,7 +605,7 @@ void TerminalController::stopSession() {
 bool TerminalController::followDirectoryEnabled() const { return m_page.settings().terminalFollowDirectory; }
 
 void TerminalController::startDirectoryPoll() {
-  if (m_directoryTimer != 0 || !m_open || !followDirectoryEnabled() || !m_pty.running()) {
+  if (m_directoryTimer != 0 || !m_open || !m_pty.running()) {
     return;
   }
   m_directoryTimer =
@@ -493,7 +621,14 @@ void TerminalController::stopDirectoryPoll() {
 }
 
 void TerminalController::pollDirectory() {
-  if (!m_open || !followDirectoryEnabled() || !m_pty.running() || !m_pty.foregroundIsShell()) {
+  if (!m_open) {
+    return;
+  }
+  if (m_pty.reap()) {
+    close();
+    return;
+  }
+  if (!followDirectoryEnabled() || !m_pty.running() || !m_pty.foregroundIsShell()) {
     return;
   }
   const pid_t pid = m_pty.pid();
