@@ -8,8 +8,8 @@ __pycache__/
 *.swp
 *.swo
 *~
-result
+result/
 result-*
+*.rpm
+*.tar.gz
 /compile_commands.json
-
-/results/

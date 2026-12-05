@@ -192,7 +192,7 @@ Keep these to the six things the video actually needs. Check the marked dependen
 - Upstream docs: https://docs.noctalia.dev/luciole/
 - Noctalia Discord: https://discord.noctalia.dev
 - Support the Noctalia team: https://www.buymeacoffee.com/noctalia and https://ko-fi.com/noctaliadev
-- Fork: https://github.com/linuxgamerlife/lgl-luciole (branch `lgl`, Fedora spec `lgl-luciole.spec`)
+- Fork: https://github.com/linuxgamerlife/lgl-luciole (branch `lgl`, Fedora spec `packaging/lgl-luciole.spec`)
 
 **End card:** upstream Luciole on the left, the fork on the right, the donation link in the middle. Put "personal fork, not endorsed, still dual-running" on screen as text.
 
@@ -218,7 +218,7 @@ Upstream Luciole: https://github.com/noctalia-dev/luciole
 Docs: https://docs.noctalia.dev/luciole/
 Discord: https://discord.noctalia.dev
 Support the Noctalia team: https://www.buymeacoffee.com/noctalia and https://ko-fi.com/noctaliadev
-My fork: https://github.com/linuxgamerlife/lgl-luciole (branch `lgl`, Fedora RPM in `lgl-luciole.spec`)
+My fork: https://github.com/linuxgamerlife/lgl-luciole (branch `lgl`, Fedora RPM in `packaging/lgl-luciole.spec`)
 
 This is a personal fork. Noctalia has not endorsed it and I am not speaking for them. Upstream Luciole remains the main project, and I recommend it. On Fedora the RPM declares Conflicts and Obsoletes with `luciole`, so it replaces the upstream package locally. It does not run beside it. I am still dual-running with Dolphin before I call the switch. F4 opens the panel. Shift+F4 opens the external terminal.
 
@@ -230,7 +230,7 @@ This is a personal fork. Noctalia has not endorsed it and I am not speaking for 
 |---|---|---|---|---|
 | noctalia-dev | Luciole `SCOPE.md` | Undated, accessed 5 Dec 2026 | https://github.com/noctalia-dev/luciole/blob/main/SCOPE.md | Terminal pane out of scope. Quotes "A terminal pane. The open terminal action and custom scripts already cover this." and "Out of scope is not a verdict on the idea." |
 | noctalia-dev | Luciole `README.md` | Undated, accessed 5 Dec 2026 | https://github.com/noctalia-dev/luciole | Native Wayland, C++23, OpenGL ES, no Qt or GTK, tabs, split view, previews, portal picker, terminal actions and custom scripts. |
-| linuxgamerlife | `lgl-luciole.spec` | 5 Dec 2026 | https://github.com/linuxgamerlife/lgl-luciole/blob/lgl/lgl-luciole.spec | Package name, `Conflicts: luciole`, `Obsoletes: luciole < 1.0.0`, Fedora build. |
+| linuxgamerlife | `packaging/lgl-luciole.spec` | 5 Dec 2026 | https://github.com/linuxgamerlife/lgl-luciole/blob/lgl/packaging/lgl-luciole.spec | Package name, `Conflicts: luciole`, `Obsoletes: luciole < 1.0.0`, Fedora build. |
 | linuxgamerlife | `lgl/upstream-sync.md` | 5 Dec 2026 | https://github.com/linuxgamerlife/lgl-luciole/blob/lgl/lgl/upstream-sync.md | Fork follows upstream by merge; manual test list for the panel. |
 | LeoNerd | libvterm project page | Last modified 15 Jan 2023, accessed 5 Dec 2026 | https://www.leonerd.org.uk/code/libvterm/ | libvterm is an abstract VT220/xterm terminal emulator library. |
 

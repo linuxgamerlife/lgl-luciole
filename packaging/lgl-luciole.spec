@@ -1,23 +1,21 @@
 # Local package built from this checkout, for installing onto the host from a
 # distrobox. Not an upstream distro package.
 #
-#   sudo dnf install -y rpm-build redhat-rpm-config
-#   rpmbuild -bb --build-in-place lgl-luciole.spec
-#   sudo dnf install ./rpmbuild/RPMS/x86_64/lgl-luciole-*.rpm     # on the host
+#   make srpm     # result/lgl-luciole-<version>-<release>.fc44.src.rpm
+#   make rpm      # SRPM plus result/x86_64/ binaries and debug packages
+#   sudo dnf install result/x86_64/lgl-luciole-*.rpm
 #
-# --build-in-place skips %prep, so there is no Source0 tarball to keep in sync
-# with the working tree. Bump Version with VERSION and Release on every rebuild
-# so dnf treats it as an upgrade.
-
-%global debug_package %{nil}
-%global _vpath_builddir build-rpm
+# The Makefile generates the source tarball from the working tree; it is not
+# committed. Bump Version with VERSION and Release on every rebuild so dnf
+# treats it as an upgrade.
 
 Name:           lgl-luciole
 Version:        1.0.0
-Release:        8
+Release:        8%{?dist}
 Summary:        Native Wayland file manager using Noctalia rendering and controls
 License:        MIT
 URL:            https://github.com/noctalia-dev/luciole
+Source0:        %{name}-%{version}.tar.gz
 Obsoletes:      luciole < 1.0.0
 Conflicts:      luciole
 
@@ -64,6 +62,9 @@ It ships a file-manager and file-chooser D-Bus service plus an
 xdg-desktop-portal backend. Trash, network locations, media thumbnails,
 PDF previews, encrypted 7z archives and terminal actions need the optional
 helpers listed as Recommends.
+
+%prep
+%autosetup
 
 %build
 %meson -Dtests=disabled -Dnative_optimizations=false -Db_ndebug=true

@@ -75,7 +75,7 @@ The files listed by the last command are the conflict surface. Anything under `s
 - `meson.build`: sources, dependencies, install paths
 - `assets/translations/en.json`: terminal strings
 - `assets/{desktop,dbus,portal,icons,completions}/`: fork names
-- `lgl-luciole.spec`, `justfile`, `nix/`, docs
+- `packaging/lgl-luciole.spec`, `Makefile`, `justfile`, `nix/`, docs
 
 ## 4. Merge
 
@@ -161,16 +161,17 @@ Manual tests, run by the maintainer. The automated suite does not cover the pane
 
 ## 7. Package
 
-1. Bump `Release` in `lgl-luciole.spec` and add a changelog entry.
-2. Build:
+1. Bump `Release` in `packaging/lgl-luciole.spec` and add a changelog entry.
+2. Build the SRPM and binary RPM:
 
 ```sh
 distrobox enter fedora-dev1 -- bash -lc '
   cd /run/host/development/cool_apps/luciole &&
-  meson compile -C build-spike lgl-luciole &&
-  rpmbuild -bb --build-in-place lgl-luciole.spec
+  make rpm
 '
 ```
+
+The SRPM lands in `result/`; the binary and debug packages land in `result/x86_64/`.
 
 3. Install and manually test the packaged build, including the FileManager1 service and the portal backend.
 
