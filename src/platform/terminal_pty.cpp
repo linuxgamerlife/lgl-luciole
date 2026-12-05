@@ -224,7 +224,8 @@ void luciole::TerminalPty::start(const std::optional<std::string>& cwd, std::str
     }
     ::close(slave);
     if (cwd && ::chdir(cwd->c_str()) != 0 && !cwdWarning.empty()) {
-      (void)::write(STDERR_FILENO, cwdWarning.data(), cwdWarning.size());
+      const auto written = ::write(STDERR_FILENO, cwdWarning.data(), cwdWarning.size());
+      (void)written;
     }
     ::execve(executable.c_str(), arguments, environmentPointers.data());
     ::_exit(127);
