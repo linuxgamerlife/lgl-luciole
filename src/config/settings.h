@@ -87,6 +87,11 @@ namespace luciole {
     DetailsColumnWidths columnWidths = kDefaultDetailsColumnWidths;
     ThumbnailOptions thumbnails;
     std::string terminalCommand;
+    TerminalShell terminalShell = TerminalShell::Auto;
+    bool terminalPanel = false;
+    int terminalPanelHeight = 240;
+    int terminalFontSize = 12;
+    bool terminalFollowDirectory = true;
     KeybindConfig keybinds;
     bool operator==(const BrowserSettings&) const = default;
   };
@@ -206,6 +211,11 @@ namespace luciole {
     ThumbnailMaxFileMib,
     ThumbnailCacheMib,
     TerminalCommand,
+    TerminalShell,
+    TerminalPanel,
+    TerminalPanelHeight,
+    TerminalFontSize,
+    TerminalFollowDirectory,
     Keybinds,
     Count
   };
@@ -229,6 +239,11 @@ namespace luciole {
   struct BrowserPreference {
     using Id = BrowserPreferenceId;
     static constexpr PreferenceKey<std::string> TerminalCommand{Id::TerminalCommand};
+    static constexpr PreferenceKey<luciole::TerminalShell> TerminalShell{Id::TerminalShell};
+    static constexpr PreferenceKey<bool> TerminalPanel{Id::TerminalPanel};
+    static constexpr PreferenceKey<int> TerminalPanelHeight{Id::TerminalPanelHeight};
+    static constexpr PreferenceKey<int> TerminalFontSize{Id::TerminalFontSize};
+    static constexpr PreferenceKey<bool> TerminalFollowDirectory{Id::TerminalFollowDirectory};
     static constexpr PreferenceKey<luciole::ActivationMode> ActivationMode{Id::ActivationMode};
     static constexpr PreferenceKey<luciole::TypingMode> TypingMode{Id::TypingMode};
     static constexpr PreferenceKey<luciole::DropAction> DropAction{Id::DropAction};
@@ -356,7 +371,7 @@ namespace luciole {
     std::variant<
         std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation,
         DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy, ChooserStartFolder,
-        ColorScheme, OperationsButton, std::string, KeybindConfig>
+        ColorScheme, TerminalShell, OperationsButton, std::string, KeybindConfig>
         m_value;
   };
 

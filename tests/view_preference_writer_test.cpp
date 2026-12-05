@@ -86,6 +86,9 @@ namespace {
     writer.saveShowSidebar(false);
     writer.saveShowSidebar(true);
     writer.saveShowSidebar(false);
+    writer.saveTerminalPanel(true);
+    writer.saveTerminalPanel(false);
+    writer.saveTerminalPanel(true);
     writer.saveShowHidden(false);
     writer.saveShowHidden(true);
     writer.saveShowHidden(false);
@@ -136,6 +139,7 @@ namespace {
         && loaded->browser.thumbnails.policy == luciole::ThumbnailPolicy::All
         && loaded->browser.thumbnails.cacheMiB == 64
         && loaded->browser.sidebarWidth == 280
+        && loaded->browser.terminalPanel
         && !loaded->browser.showSidebar
         && loaded->browser.sidebarTree
         && !loaded->browser.showNetwork
@@ -211,7 +215,7 @@ namespace {
         fs::remove_all(root, ignored);
       }
     } cleanup{root};
-    const luciole::ConfigPaths paths{root / "config/luciole/config.toml", root / "config/luciole/settings.toml"};
+    const luciole::ConfigPaths paths{root / "config/lgl-luciole/config.toml", root / "config/lgl-luciole/settings.toml"};
     GlibPollSource source;
     auto writer = std::make_unique<luciole::ViewPreferenceWriter>(paths);
     std::string error;

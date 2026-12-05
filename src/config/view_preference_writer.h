@@ -19,6 +19,8 @@ namespace luciole {
     void saveListIconSize(int size);
     void saveMillerIconSize(int size);
     void saveSidebarWidth(int width);
+    void saveTerminalPanelHeight(int height);
+    void saveTerminalPanel(bool open);
     void saveShowSidebar(bool visible);
     void saveShowHidden(bool visible);
     void saveSort(SortOptions options);

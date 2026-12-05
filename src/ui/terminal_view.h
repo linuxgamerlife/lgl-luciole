@@ -1,0 +1,71 @@
+#pragma once
+
+#include "platform/terminal_session.h"
+#include "render/scene/input_area.h"
+#include "ui/signal.h"
+
+#include <cstdint>
+#include <functional>
+#include <string_view>
+
+class RectNode;
+class Renderer;
+class TextNode;
+
+// A focusable terminal grid backed by libvterm.
+class TerminalView final : public InputArea {
+public:
+  static constexpr int kDefaultColumns = 80;
+  static constexpr int kDefaultRows = 24;
+  static constexpr int kMinimumColumns = 20;
+  static constexpr int kMinimumRows = 5;
+
+  using OutputCallback = std::function<void(std::string_view)>;
+  using SizeCallback = std::function<void(int columns, int rows)>;
+
+  explicit TerminalView(float fontSize = 12.0F);
+
+  void setFontSize(float fontSize);
+  void setOutputCallback(OutputCallback callback);
+  void setSizeCallback(SizeCallback callback);
+  void feed(std::string_view bytes);
+  void clear();
+
+  // Lines scrolled back from the live screen; 0 is the bottom.
+  void setScrollOffset(int offset);
+  void scrollBy(int lines);
+  int scrollOffset() const noexcept { return m_scrollOffset; }
+
+  float fontSize() const noexcept { return m_fontSize; }
+  float cellWidth() const noexcept { return m_cellWidth; }
+  float lineHeight() const noexcept { return m_lineHeight; }
+  int columns() const noexcept { return m_session.columns(); }
+  int rows() const noexcept { return m_session.rows(); }
+
+protected:
+  LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;
+  void doLayout(Renderer& renderer) override;
+
+private:
+  void updateMetrics(Renderer& renderer);
+  void applyPalette();
+  void rebuildMarkup();
+  void positionScrollbar();
+  int maxScrollOffset() const;
+
+  float m_fontSize;
+  float m_cellWidth;
+  float m_lineHeight;
+  float m_firstBaseline = 0.0F;
+  float m_descent = 0.0F;
+  float m_metricsFontSize = -1.0F;
+  float m_metricsScale = -1.0F;
+  luciole::TerminalSession m_session;
+  TextNode* m_text = nullptr;
+  RectNode* m_scrollbar = nullptr;
+  int m_scrollOffset = 0;
+  int m_lastScrollback = 0;
+  OutputCallback m_output;
+  SizeCallback m_sizeChanged;
+  Signal<>::ScopedConnection m_paletteConnection;
+};

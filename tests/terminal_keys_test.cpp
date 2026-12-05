@@ -1,0 +1,101 @@
+#include "platform/terminal_keys.h"
+#include "platform/terminal_pty.h"
+#include "test_check.h"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+namespace {
+  KeyboardEvent key(std::uint32_t sym, std::uint32_t utf32 = 0, std::uint32_t modifiers = 0) {
+    KeyboardEvent event;
+    event.sym = sym;
+    event.utf32 = utf32;
+    event.modifiers = modifiers;
+    event.pressed = true;
+    return event;
+  }
+
+  void testPrintable() {
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_a, 'a')) == "a");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_A, 'A', KeyMod::Shift)) == "A");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_eacute, 0x00E9)) == "\xC3\xA9");
+  }
+
+  void testCtrl() {
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_a, 'a', KeyMod::Ctrl)) == std::string("\x01", 1));
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_c, 'c', KeyMod::Ctrl)) == std::string("\x03", 1));
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_d, 'd', KeyMod::Ctrl)) == std::string("\x04", 1));
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_z, 'z', KeyMod::Ctrl)) == std::string("\x1a", 1));
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_space, ' ', KeyMod::Ctrl)) == std::string("\0", 1));
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_bracketleft, '[', KeyMod::Ctrl)) == std::string("\x1B", 1));
+  }
+
+  void testAlt() {
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_x, 'x', KeyMod::Alt)) == "\x1Bx");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_a, 'a', KeyMod::Ctrl | KeyMod::Alt)) == "\x1B\x01");
+  }
+
+  void testSpecialKeys() {
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Return)) == "\r");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_KP_Enter)) == "\r");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_BackSpace)) == "\x7F");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Tab)) == "\t");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_ISO_Left_Tab)) == "\x1B[Z");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Tab, '\t', KeyMod::Shift)) == "\x1B[Z");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Escape)) == "\x1B");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Up)) == "\x1B[A");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Down)) == "\x1B[B");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Right)) == "\x1B[C");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Left)) == "\x1B[D");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Home)) == "\x1B[H");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_End)) == "\x1B[F");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Prior)) == "\x1B[5~");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Next)) == "\x1B[6~");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Insert)) == "\x1B[2~");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Delete)) == "\x1B[3~");
+  }
+
+  void testFunctionKeys() {
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_F1)) == "\x1BOP");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_F5)) == "\x1B[15~");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_F12)) == "\x1B[24~");
+  }
+
+  void testIgnored() {
+    KeyboardEvent released = key(XKB_KEY_a, 'a');
+    released.pressed = false;
+    TEST_CHECK(luciole::terminal_keys::encode(released).empty());
+    KeyboardEvent preedit = key(XKB_KEY_a, 'a');
+    preedit.preedit = true;
+    TEST_CHECK(luciole::terminal_keys::encode(preedit).empty());
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Shift_L)).empty());
+  }
+
+  void testShellResolution() {
+    const auto available = [](std::string_view name) { return name == "bash"; };
+    const auto found = luciole::resolveShell("bash", "/bin/zsh", available);
+    TEST_CHECK(found.command == "bash");
+    TEST_CHECK(!found.explicitChoiceMissing);
+    const auto missing = luciole::resolveShell("fish", "/bin/zsh", available);
+    TEST_CHECK(missing.command == "/bin/zsh");
+    TEST_CHECK(missing.explicitChoiceMissing);
+    const auto automatic = luciole::resolveShell("auto", "/bin/zsh", available);
+    TEST_CHECK(automatic.command == "/bin/zsh");
+    TEST_CHECK(!automatic.explicitChoiceMissing);
+    const auto fallback = luciole::resolveShell("auto", "", available);
+    TEST_CHECK(fallback.command == "/bin/sh");
+  }
+} // namespace
+
+int main() {
+  testPrintable();
+  testCtrl();
+  testAlt();
+  testSpecialKeys();
+  testFunctionKeys();
+  testIgnored();
+  testShellResolution();
+  return 0;
+}

@@ -86,9 +86,10 @@ luciole::PlacesSidebar::PlacesSidebar(PinService& pins, DriveMonitor& drives) : 
   setAlign(FlexAlign::Stretch);
   setMinWidth(static_cast<float>(kDefaultSidebarWidth));
   setMaxWidth(static_cast<float>(kDefaultSidebarWidth));
-  // Rows sit on the window chrome. Their right inset is the 8px resize-handle gap before the content
-  // (kWorkspaceInset), so the left inset matches it and nothing else pads the rows horizontally.
+  // Rows sit on the window chrome; only the left inset pads them horizontally.
   setPadding(luciole::kSideListPadding, 0.0F, luciole::kSideListPadding, Style::spaceSm);
+  // Match the terminal panel shade while the file list keeps the darker page body.
+  setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
   addChild(
       ui::scrollView(
           {.out = &m_scroll,

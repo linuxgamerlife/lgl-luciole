@@ -1336,8 +1336,8 @@ namespace {
         && !luciole::shortcutMatches(A::CopyFiles, XKB_KEY_C, KeyMod::Ctrl)
         && !luciole::shortcutMatches(A::CopyFiles, XKB_KEY_c, KeyMod::Ctrl | KeyMod::Alt)
     );
-    TEST_CHECK(luciole::shortcutMatches(A::Terminal, XKB_KEY_F4, 0));
-    TEST_CHECK(!luciole::shortcutMatches(A::Terminal, XKB_KEY_F4, KeyMod::Shift));
+    TEST_CHECK(luciole::shortcutMatches(A::Terminal, XKB_KEY_F4, KeyMod::Shift));
+    TEST_CHECK(!luciole::shortcutMatches(A::Terminal, XKB_KEY_F4, 0));
     TEST_CHECK(!luciole::shortcutMatches(A::Terminal, XKB_KEY_F4, KeyMod::Ctrl));
     TEST_CHECK(!luciole::shortcutMatches(A::Root, 0, 0));
     TEST_CHECK(luciole::shortcutAction({A::Grid, A::List, A::Miller}, XKB_KEY_2, KeyMod::Ctrl) == A::List);

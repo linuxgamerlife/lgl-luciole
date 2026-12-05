@@ -296,7 +296,17 @@ namespace {
        "shortcuts.command.delete-permanently",
        {"Shift+Delete"}},
       {KeybindCommand::Properties, KeybindScope::FileBrowser, "properties", "common.properties", {"Alt+Return"}},
-      {KeybindCommand::Terminal, KeybindScope::FileBrowser, "terminal", "shortcuts.command.open-terminal", {"F4"}},
+      {KeybindCommand::Terminal,
+       KeybindScope::FileBrowser,
+       "terminal",
+       "shortcuts.command.open-terminal",
+       {"Shift+F4"}},
+      {KeybindCommand::TerminalPanel,
+       KeybindScope::FileBrowser,
+       "terminal_panel",
+       "shortcuts.command.terminal-panel",
+       {"F4"},
+       true},
       {KeybindCommand::ParentFolder,
        KeybindScope::FileBrowser,
        "parent_folder",
@@ -450,7 +460,7 @@ namespace {
   );
 
   constexpr std::size_t kControlKeybindCount = 12;
-  constexpr std::size_t kFileBrowserKeybindCount = 46;
+  constexpr std::size_t kFileBrowserKeybindCount = 47;
   constexpr std::size_t kTabsAndWindowsKeybindCount = 22;
   static_assert(kControlKeybindCount + kFileBrowserKeybindCount + kTabsAndWindowsKeybindCount == kKeybindSpecs.size());
 } // namespace

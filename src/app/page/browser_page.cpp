@@ -658,6 +658,10 @@ bool BrowserPage::dimsWindow() const {
 
 bool BrowserPage::overlay() const { return m_archiveController.open() || m_diskUsageController.open(); }
 
+bool BrowserPage::terminalFocused() const { return m_terminalPanel.focused(); }
+
+int BrowserPage::terminalPanelOccupiedHeight() const { return m_terminalPanel.occupiedHeight(); }
+
 void BrowserPage::overlayNavigate(bool back) {
   if (m_diskUsageController.open()) {
     m_diskUsageController.navigateHistory(back);
@@ -692,6 +696,8 @@ void BrowserPage::savePreviewWidth(int width) {
 }
 
 void BrowserPage::setPreviewBounds(std::optional<LayoutRect> bounds) { m_previewController.setBounds(bounds); }
+
+void BrowserPage::setContentLeftInset(float inset) { m_contentLeftInset = std::max(0.0F, inset); }
 
 void BrowserPage::layoutNavigation(Renderer& renderer) {
   if (!m_toolbar->visible()) {
@@ -1234,6 +1240,15 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
 }
 
 void BrowserPage::keyboard(const KeyboardEvent& event) {
+  if (m_terminalPanel.focused()) {
+    if (event.pressed && !event.preedit
+        && luciole::keybindMatches(luciole::KeybindCommand::TerminalPanel, event.sym, event.modifiers)) {
+      m_terminalPanel.close();
+      return;
+    }
+    m_terminalPanel.key(event);
+    return;
+  }
   if (m_sidebar.key(event)) {
     return;
   }
@@ -1359,6 +1374,12 @@ bool BrowserPage::shortcutKey(const KeyboardEvent& event) {
     return true;
   }
   if (!editing && !event.repeat && dispatchShortcut(event, {Action::Terminal})) {
+    return true;
+  }
+  if (!editing
+      && !event.repeat
+      && luciole::keybindMatches(luciole::KeybindCommand::TerminalPanel, event.sym, event.modifiers)) {
+    m_terminalPanel.toggle();
     return true;
   }
   if (!editing
@@ -2369,6 +2390,7 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     m_restartMiller = true;
   }
   m_savedSettings = settings;
+  m_terminalPanel.applySettings(before, settings);
   if (m_toolbar) {
     if (before.toolbarOrder != settings.toolbarOrder) {
       arrangeToolbar();
@@ -2781,6 +2803,9 @@ void BrowserPage::syncBrowser() {
   );
   m_sidebar.sync(snapshot.location);
   m_statusBar.sync(m_miller.enabled());
+  if (snapshot.location) {
+    m_terminalPanel.syncLocation(*snapshot.location);
+  }
   const bool empty = model.rows().empty();
   if (!m_miller.enabled()) {
     m_list->setVisible(!empty);
@@ -2945,6 +2970,7 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   }
   m_operations.onFrame();
   m_sidebar.onFrame();
+  m_terminalPanel.onFrame();
   m_mountController.onFrame();
   m_archiveController.onFrame();
   m_diskUsageController.onFrame();
@@ -3026,6 +3052,10 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
       luciole::kSideListPadding
   );
   m_filePane->setPadding(details ? 0.0F : Style::spaceSm, 0.0F, Style::spaceSm, 0.0F);
+  m_terminalPanel.layoutFrame();
+  if (m_contentSpacer != nullptr) {
+    m_contentSpacer->setSize(std::max(0.0F, m_contentLeftInset - m_paneContentFrame->paddingLeft()), 0.0F);
+  }
   m_root->arrange(
       renderer, LayoutRect{0, 0, static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height())}
   );
@@ -3039,7 +3069,9 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
     m_body->arrange(renderer, m_pageBounds);
     m_detailsHeader.layoutHeader(renderer);
   }
-  m_statusBar.arrange(renderer, m_pageBounds.width, m_pageBounds.height);
+  m_statusBar.arrange(
+      renderer, m_pageBounds.width, m_pageBounds.height - static_cast<float>(m_terminalPanel.occupiedHeight())
+  );
   const bool columnHoverDirty = m_detailsHeader.takeHoverDirty();
   if (columnOrderChanged || columnHoverDirty) {
     dispatcher().syncPointerHover();
@@ -3047,6 +3079,7 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
   m_detailsHeader.layoutDrag(renderer);
   m_dragDrop.refreshDrop();
   m_sidebar.layoutResizeLine(renderer);
+  m_terminalPanel.layoutResizeLine(renderer);
   m_dragDrop.layout(renderer);
   m_locationBar.layoutCompletions(renderer);
   m_renameController.layoutInline(renderer);
@@ -3129,11 +3162,13 @@ void BrowserPage::buildScene() {
                   )
               ),
               ui::row(
-                  {.align = FlexAlign::Stretch, .clipChildren = true, .flexGrow = 1.0F}, m_sidebar.buildPlaces(),
-                  m_sidebar.buildResizeHandle(), buildFilePane()
+                  {.align = FlexAlign::Stretch, .clipChildren = true, .flexGrow = 1.0F},
+                  ui::box({.out = &m_contentSpacer}), m_sidebar.buildPlaces(), m_sidebar.buildResizeHandle(),
+                  buildFilePane()
               )
           ),
-          m_statusBar.build()
+          m_statusBar.build(),
+          m_terminalPanel.build()
       )
   );
   m_detachedRoot = std::move(root);
@@ -3357,6 +3392,7 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
        .align = FlexAlign::Stretch,
        .gap = Style::spaceXs,
        .padding = Style::spaceSm,
+       .clipChildren = true,
        .flexGrow = 1.0F},
       m_detailsHeader.buildHeader(), m_statusBar.buildNotice(),
       ui::virtualGridView(
@@ -3369,6 +3405,7 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
            .adapter = &m_listAdapter,
            .flexGrow = 1.0F,
            .configure = [this](VirtualGridView& list) {
+             list.scrollView().clearFill();
              list.scrollView().setReserveScrollbarGutter(true);
              list.setContentInsetH(luciole::fileListInset(false));
              list.focusArea()->setRetainsFocusOnPointerRelease(true);

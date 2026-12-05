@@ -149,13 +149,13 @@ void SidebarController::setVisible(bool visible, bool persist) {
 
 float SidebarController::width() const {
   return !m_state.compact()
-      ? (static_cast<float>(std::min(m_sidebarWidth, maximumWidth())) + kWorkspaceInset) * m_reveal
+      ? (static_cast<float>(std::min(m_sidebarWidth, maximumWidth())) + kHandleWidth) * m_reveal
       : 0.0F;
 }
 
 float SidebarController::controlWidth() const {
   return visible() || m_reveal > 0
-      ? static_cast<float>(std::min(m_sidebarWidth, maximumWidth())) + kWorkspaceInset - kGapInset
+      ? static_cast<float>(std::min(m_sidebarWidth, maximumWidth())) + kHandleWidth
       : 0.0F;
 }
 
@@ -518,6 +518,7 @@ std::unique_ptr<Node> SidebarController::buildResizeHandle() {
        .configure =
            [this](InputArea& handle) {
              handle.setTabFocusKey("places-width");
+             handle.setHitTestOutset({.left = 4.0F, .top = 0.0F, .right = 4.0F, .bottom = 0.0F});
              handle.setOnCancel([this] {
                if (std::exchange(m_resizingSidebar, false)) {
                  m_sidebarWidth = m_sidebarStartWidth;
@@ -654,7 +655,7 @@ void SidebarController::layout() {
 }
 
 void SidebarController::layoutResizeLine(Renderer& renderer) {
-  m_sidebarResizeLine->arrange(renderer, {2.5F, 0, 1.0F, m_sidebarResize->height()});
+  m_sidebarResizeLine->arrange(renderer, {0.0F, 0, 1.0F, m_sidebarResize->height()});
 }
 
 void SidebarController::restoreFocus(bool covered) {

@@ -71,6 +71,12 @@ namespace {
        {luciole::ColorScheme::Dark, "dark"},
        {luciole::ColorScheme::Light, "light"}}
   );
+  constexpr auto kTerminalShells = std::to_array<Named<luciole::TerminalShell>>(
+      {{luciole::TerminalShell::Auto, "auto"},
+       {luciole::TerminalShell::Bash, "bash"},
+       {luciole::TerminalShell::Zsh, "zsh"},
+       {luciole::TerminalShell::Fish, "fish"}}
+  );
   constexpr auto kOperationsButtons = std::to_array<Named<luciole::OperationsButton>>(
       {{luciole::OperationsButton::Always, "always"},
        {luciole::OperationsButton::Busy, "busy"},
@@ -561,6 +567,20 @@ namespace {
           {between<16, 8192>, "expected an integer from 16 to 8192"}
       ),
       describe(P::TerminalCommand, "terminal_command", [](S& s) -> auto& { return s.terminalCommand; }),
+      describe(P::TerminalShell, "terminal_shell", [](S& s) -> auto& { return s.terminalShell; }, {kTerminalShells}),
+      describe(P::TerminalPanel, "terminal_panel", [](S& s) -> auto& { return s.terminalPanel; }),
+      describe(
+          P::TerminalPanelHeight, "terminal_panel_height", [](S& s) -> auto& { return s.terminalPanelHeight; },
+          {between<160, 1200>, "expected an integer from 160 to 1200"}
+      ),
+      describe(
+          P::TerminalFontSize, "terminal_font_size", [](S& s) -> auto& { return s.terminalFontSize; },
+          {between<8, 32>, "expected an integer from 8 to 32"}
+      ),
+      describe(
+          P::TerminalFollowDirectory, "terminal_follow_directory",
+          [](S& s) -> auto& { return s.terminalFollowDirectory; }
+      ),
       describe(P::Keybinds, "keybinds", [](S& s) -> auto& { return s.keybinds; }),
   };
   constexpr std::size_t kPreferenceCount = std::tuple_size_v<decltype(kPreferences)>;
@@ -726,7 +746,7 @@ namespace {
       return std::unexpected(std::move(decoder.issues));
     }
     for (const auto& warning : warnings.issues) {
-      std::println(stderr, "luciole: warning: {}", warning.format());
+      std::println(stderr, "lgl-luciole: warning: {}", warning.format());
     }
     if (document != nullptr) {
       *document = std::move(*table);
@@ -820,6 +840,7 @@ template luciole::ToolbarOrder& luciole::preferenceValue(BrowserSettings&, Prefe
 template luciole::ThumbnailPolicy& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ThumbnailPolicy>);
 template luciole::ChooserStartFolder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ChooserStartFolder>);
 template luciole::ColorScheme& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ColorScheme>);
+template luciole::TerminalShell& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TerminalShell>);
 template luciole::OperationsButton& luciole::preferenceValue(BrowserSettings&, PreferenceKey<OperationsButton>);
 template const bool& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<bool>);
 template const int& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<int>);
@@ -841,6 +862,7 @@ luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ThumbnailPolicy>)
 template const luciole::ChooserStartFolder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ChooserStartFolder>);
 template const luciole::ColorScheme& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ColorScheme>);
+template const luciole::TerminalShell& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<TerminalShell>);
 template const luciole::OperationsButton&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<OperationsButton>);
 
@@ -877,7 +899,7 @@ std::vector<luciole::OverrideEdit> luciole::inheritAllPreferences() {
 }
 
 luciole::ConfigPaths luciole::ConfigPaths::fromEnvironment() {
-  const auto directory = configHome() / "luciole";
+  const auto directory = configHome() / "lgl-luciole";
   return {.base = directory / "config.toml", .overrides = directory / "settings.toml"};
 }
 

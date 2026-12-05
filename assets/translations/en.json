@@ -1019,6 +1019,14 @@
       "title": "Undo: {title}"
     }
   },
+  "terminal": {
+    "panel": {
+      "close": "Close Terminal",
+      "exited": "Shell exited.",
+      "failed": "Could not start a shell: {message}",
+      "resize": "Resize terminal panel; Up/Down adjusts, Home resets"
+    }
+  },
   "launch": {
     "chooser": {
       "default-entry": "{name} (Default)",
@@ -2240,6 +2248,18 @@
       "hint": "For example: foot or kitty. Leave empty to use $TERMINAL, then automatic discovery.",
       "label": "Terminal Command"
     },
+    "terminal-follow-directory": {
+      "hint": "Change the terminal's folder with the browser and the browser's folder with the terminal",
+      "label": "Keep Folder in Sync"
+    },
+    "terminal-shell": {
+      "auto": "Automatic",
+      "bash": "Bash",
+      "fish": "Fish",
+      "hint": "Shell used by the terminal panel",
+      "label": "Terminal Shell",
+      "zsh": "Zsh"
+    },
     "thumbnail-size-limit": {
       "hint": "Larger files get no thumbnail; video and audio are not limited",
       "label": "Thumbnail Source Size Limit"
@@ -2319,6 +2339,7 @@
       "open-new-window": "Open in New Window",
       "open-other-pane": "Open in Other Pane",
       "open-terminal": "Open Terminal",
+      "terminal-panel": "Toggle Terminal Panel",
       "page-down": "Move Down One Page",
       "page-up": "Move Up One Page",
       "parent-folder": "Parent Folder",

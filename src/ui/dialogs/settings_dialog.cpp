@@ -1,5 +1,6 @@
 #include "ui/dialogs/settings_dialog.h"
 
+#include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -735,6 +736,24 @@ void SettingsDialog::addTerminal() {
         }
       },
       std::move(control), i18n::tr("settings.terminal-command.hint")
+  );
+  Choices<luciole::TerminalShell> shells{
+      {i18n::tr("settings.terminal-shell.auto"), luciole::TerminalShell::Auto}};
+  const auto addShell = [&shells](const char* program, luciole::TerminalShell shell, const char* label) {
+    if (const luciole::GString found(g_find_program_in_path(program)); found) {
+      shells.emplace_back(i18n::tr(label), shell);
+    }
+  };
+  addShell("bash", luciole::TerminalShell::Bash, "settings.terminal-shell.bash");
+  addShell("zsh", luciole::TerminalShell::Zsh, "settings.terminal-shell.zsh");
+  addShell("fish", luciole::TerminalShell::Fish, "settings.terminal-shell.fish");
+  addChoice(
+      P::TerminalShell, i18n::tr("settings.terminal-shell.label"), shells,
+      i18n::tr("settings.terminal-shell.hint")
+  );
+  addBool(
+      P::TerminalFollowDirectory, i18n::tr("settings.terminal-follow-directory.label"),
+      i18n::tr("settings.terminal-follow-directory.hint")
   );
 }
 

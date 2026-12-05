@@ -108,6 +108,46 @@ namespace {
     fixture.write("config.toml", "[browser]\nterminal_command = \"foot\\nkitty\"\n");
     TEST_CHECK(!service.reload());
   }
+  void testTerminalPanelPreferences() {
+    using Preference = luciole::BrowserPreference;
+    using State = luciole::AtomicWriteState;
+    using luciole::TerminalShell;
+    Fixture fixture;
+    luciole::ConfigService service(fixture.paths());
+    TEST_CHECK(
+        service.reload() && service.settings().browser.terminalShell == TerminalShell::Auto
+        && service.settings().browser.terminalPanelHeight == 240
+    );
+    fixture.write("config.toml", "[browser]\nterminal_shell = \"fish\"\nterminal_panel_height = 320\n");
+    TEST_CHECK(
+        service.reload() && service.settings().browser.terminalShell == TerminalShell::Fish
+        && service.settings().browser.terminalPanelHeight == 320
+    );
+    const std::array edits{
+        luciole::OverrideEdit{Preference::TerminalShell, TerminalShell::Zsh},
+        luciole::OverrideEdit{Preference::TerminalPanelHeight, 480}
+    };
+    TEST_CHECK(service.saveOverrides(edits) == State::Durable);
+    const auto loaded = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(
+        loaded && loaded->browser.terminalShell == TerminalShell::Zsh && loaded->browser.terminalPanelHeight == 480
+    );
+    TEST_CHECK(read(fixture.paths().overrides).contains("terminal_shell = \"zsh\"\n"));
+    fixture.write("config.toml", "[browser]\nterminal_shell = \"powershell\"\nterminal_panel_height = 100\n");
+    TEST_CHECK(!service.reload());
+    TEST_CHECK(
+        service.settings().browser.terminalShell == TerminalShell::Zsh
+        && service.settings().browser.terminalPanelHeight == 480
+    );
+    fixture.write("config.toml", "[browser]\nterminal_follow_directory = false\n");
+    TEST_CHECK(service.reload() && !service.settings().browser.terminalFollowDirectory);
+    const std::array follow{luciole::OverrideEdit{Preference::TerminalFollowDirectory, true}};
+    TEST_CHECK(service.saveOverrides(follow) == State::Durable);
+    TEST_CHECK(service.reload() && service.settings().browser.terminalFollowDirectory);
+    const auto followLoaded = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(followLoaded && followLoaded->browser.terminalFollowDirectory);
+    TEST_CHECK(read(fixture.paths().overrides).contains("terminal_follow_directory = true\n"));
+  }
   void testNewTabPreference() {
     Fixture fixture;
     luciole::ConfigService service(fixture.paths());
@@ -626,8 +666,8 @@ namespace {
     ::setenv("XDG_CONFIG_HOME", "/tmp/luciole-settings-path-test", 1);
     const auto paths = luciole::ConfigPaths::fromEnvironment();
     TEST_CHECK(
-        paths.base == "/tmp/luciole-settings-path-test/luciole/config.toml"
-        && paths.overrides == "/tmp/luciole-settings-path-test/luciole/settings.toml"
+        paths.base == "/tmp/luciole-settings-path-test/lgl-luciole/config.toml"
+        && paths.overrides == "/tmp/luciole-settings-path-test/lgl-luciole/settings.toml"
     );
     ::setenv("XDG_CONFIG_HOME", "relative-invalid-path", 1);
     bool rejected = false;
@@ -639,7 +679,7 @@ namespace {
     TEST_CHECK(rejected);
     ::unsetenv("XDG_CONFIG_HOME");
     const auto fallback = luciole::ConfigPaths::fromEnvironment();
-    TEST_CHECK(fallback.base == std::filesystem::path(std::getenv("HOME")) / ".config/luciole/config.toml");
+    TEST_CHECK(fallback.base == std::filesystem::path(std::getenv("HOME")) / ".config/lgl-luciole/config.toml");
     if (saved) {
       ::setenv("XDG_CONFIG_HOME", saved->c_str(), 1);
     }
@@ -1656,7 +1696,8 @@ namespace {
     TEST_CHECK(!luciole::keybindMatches(defaults, K::MoveDown, XKB_KEY_Down, luciole::KeybindMod::Shift));
     TEST_CHECK(defaults.chords(K::Settings)[0] == chord(XKB_KEY_comma, luciole::KeybindMod::Ctrl));
     TEST_CHECK(defaults.chords(K::ZoomIn)[1] == chord(XKB_KEY_plus, luciole::KeybindMod::Ctrl));
-    TEST_CHECK(defaults.chords(K::Terminal)[0] == chord(XKB_KEY_F4, 0));
+    TEST_CHECK(defaults.chords(K::Terminal)[0] == chord(XKB_KEY_F4, luciole::KeybindMod::Shift));
+    TEST_CHECK(defaults.chords(K::TerminalPanel)[0] == chord(XKB_KEY_F4, 0));
     TEST_CHECK(defaults.chords(K::SelectTab1)[0] == chord(XKB_KEY_1, luciole::KeybindMod::Alt));
     TEST_CHECK(defaults.chords(K::SelectTab9)[0] == chord(XKB_KEY_9, luciole::KeybindMod::Alt));
     TEST_CHECK(defaults.chords(K::Validate)[1] == chord(XKB_KEY_space, 0));
@@ -1845,7 +1886,7 @@ namespace {
     luciole::ConfigService service(fixture.paths());
     TEST_CHECK(service.reload());
     auto edited = service.settings().browser.keybinds;
-    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 46);
+    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 47);
     for (std::size_t i = 0; i < commands.size(); ++i) {
       TEST_CHECK(edited.chords(commands[i])[0] == luciole::parseKeybindChord(defaults[i]));
       TEST_CHECK(luciole::keybindCommandFromKey(luciole::keybindCommandKey(commands[i])) == commands[i]);
@@ -1968,6 +2009,7 @@ int main() {
     testBackgroundOpacity();
     testCornerRadiusScale();
     testTerminalCommand();
+    testTerminalPanelPreferences();
     testSchemaAndDiagnostics();
     testPresentationSettings();
     testFilenameTruncation();

@@ -208,6 +208,7 @@ void MillerView::synchronize() {
              .participatesInLayout = false}
         )
     );
+    grid->scrollView().clearFill();
     grid->scrollView().setReserveScrollbarGutter(true);
     grid->scrollView().setViewportPaddingH(0);
     grid->scrollView().setViewportPaddingV(4);

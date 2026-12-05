@@ -29,6 +29,7 @@
 #include "app/page/sidebar_controller.h"
 #include "app/page/status_bar_controller.h"
 #include "app/page/submenu_controller.h"
+#include "app/page/terminal_controller.h"
 #include "app/page/transfer_controller.h"
 #include "app/page/trash_controller.h"
 #include "app/window_move_gesture.h"
@@ -80,6 +81,8 @@
 #include <memory>
 #include <string>
 #include <utility>
+
+class Box;
 
 class BrowserPage final : public PageContext, public OperationHub::Owner {
 public:
@@ -181,6 +184,10 @@ public:
   bool popupCapturesAllKeys() const;
   bool popup() const;
   bool dimsWindow() const;
+  // True while the terminal panel owns keyboard focus.
+  bool terminalFocused() const;
+  // Height of the open terminal panel, reserved from the bottom of the page body.
+  int terminalPanelOccupiedHeight() const;
   bool overlay() const override;
   // Mouse Back/Forward while an overlay covers the page: Disk Usage walks its own folder history.
   void overlayNavigate(bool back);
@@ -189,6 +196,8 @@ public:
   float previewAreaWidth() const;
   void savePreviewWidth(int width);
   void setPreviewBounds(std::optional<LayoutRect> bounds);
+  // Width reserved at the left of the page body for the shared sidebar, so panes start at its edge.
+  void setContentLeftInset(float inset);
   void layoutNavigation(Renderer& renderer);
   bool dragging() const;
   bool contains(float x, float y) const;
@@ -501,6 +510,7 @@ private:
                                 m_icons, m_miller,     m_sidebar, m_locationBar};
   FileKeyboardController m_fileKeys{*this, m_textInput, m_miller, m_menuController, m_locationBar, m_statusBar};
   StatusBarController m_statusBar{*this, m_animations, m_pins, m_settingsController, m_fileKeys};
+  TerminalController m_terminalPanel{*this, m_preferences};
   std::size_t m_gridZoom = 1;
   int m_listIconSize = 0;
   int m_millerIconSize = 0;
@@ -524,6 +534,8 @@ private:
   Flex* m_toolbarContent = nullptr;
   std::array<Node*, luciole::kToolbarItemCount> m_toolbarItems{};
   LayoutRect m_pageBounds{};
+  float m_contentLeftInset = 0.0F;
+  Box* m_contentSpacer = nullptr;
   std::optional<InputDispatcher::TabFocusSnapshot> m_stashedFocus;
   std::optional<luciole::BrowseViewport> m_inactiveViewport;
   std::function<void(WorkspaceCommand, std::optional<luciole::Location>)> m_workspaceRequest;

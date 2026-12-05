@@ -43,7 +43,7 @@ struct KeyboardEvent;
 // drop line, and handing the sidebar to the window, which lays it out beside the pages.
 class SidebarController {
 public:
-  static constexpr float kHandleWidth = 6.0F;
+  static constexpr float kHandleWidth = 1.0F;
 
   SidebarController(
       PageContext& page, luciole::PinService& pins, luciole::DriveMonitor& drives,
@@ -117,7 +117,7 @@ public:
   void restoreFocus(bool covered);
 
 private:
-  static constexpr float kGapInset = (kWorkspaceInset - kHandleWidth) * 0.5F;
+  static constexpr float kGapInset = 0.0F;
 
   int maximumWidth() const;
   void revealDrawer();

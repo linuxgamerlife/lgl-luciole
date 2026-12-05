@@ -681,7 +681,9 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
       return;
     }
 
+    const bool terminalKeys = page.terminalFocused();
     if (!page.overlay()
+        && !terminalKeys
         && KeySymbol::isTab(event.sym)
         && (event.modifiers == 0 || event.modifiers == KeyMod::Shift)
         && page.completeLocationOnTab(event.modifiers)) {
@@ -690,7 +692,7 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
     const bool focusNext = luciole::keybindMatches(luciole::KeybindCommand::FocusNext, event.sym, event.modifiers);
     const bool focusPrevious =
         luciole::keybindMatches(luciole::KeybindCommand::FocusPrevious, event.sym, event.modifiers);
-    if (!page.overlay() && (focusNext || focusPrevious)) {
+    if (!page.overlay() && !terminalKeys && (focusNext || focusPrevious)) {
       if (page.inlineRenameTab(focusPrevious)) {
         return;
       }
@@ -1008,7 +1010,7 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
            .minWidth = 620,
            .minHeight = 400,
            .title = choosing ? host->chooser->windowTitle() : "Luciole",
-           .appId = choosing ? "dev.noctalia.luciole-chooser" : "dev.noctalia.luciole"}
+           .appId = choosing ? "com.linuxgamerlife.lgl-luciole-chooser" : "com.linuxgamerlife.lgl-luciole"}
       )) {
     throw std::runtime_error("Cannot initialize a Luciole window.");
   }
@@ -2288,6 +2290,7 @@ void WorkspaceApplication::prepare(Host& host) {
     host.activePaneBar->setVisible(false);
     host.previewDivider->setVisible(false);
     active.setPreviewBounds(std::nullopt);
+    active.setContentLeftInset(0.0F);
     active.prepare({0, stripHeight, width, height - stripHeight - footer}, true, false);
     syncTooltip(host);
     return;
@@ -2297,9 +2300,11 @@ void WorkspaceApplication::prepare(Host& host) {
   // only by 1px lines; the plane's top-left corner is rounded where it meets the sidebar.
   const float top = stripHeight + kNavigationToolbarHeight;
   const float bodyHeight = std::max(1.0F, height - top - footer);
+  const float panelHeight = static_cast<float>(active.terminalPanelOccupiedHeight());
+  const float contentHeight = std::max(1.0F, bodyHeight - panelHeight);
   active.prepareSidebar(width);
   const float sidebar = active.sidebarWidth();
-  active.arrangeSidebar(renderer, top, bodyHeight);
+  active.arrangeSidebar(renderer, top, contentHeight);
   const float left = sidebar;
   const float right = width;
   const bool split = visible.size() == 2;
@@ -2318,12 +2323,12 @@ void WorkspaceApplication::prepare(Host& host) {
   host.previewResizeLine->setFill(
       lineRole(host.previewDragWidth || host.previewDivider->focused(), host.previewDivider->hovered())
   );
-  host.previewDivider->arrange(renderer, {right - previewWidth - 3, top, 6, bodyHeight});
-  host.previewDivider->children().front()->arrange(renderer, {2.5F, 0, 1, bodyHeight});
+  host.previewDivider->arrange(renderer, {right - previewWidth - 3, top, 6, contentHeight});
+  host.previewDivider->children().front()->arrange(renderer, {2.5F, 0, 1, contentHeight});
   for (auto tab : visible) {
     m_pages.at(tab)->setPreviewBounds(
         tab == window.active && previewWidth > 0
-            ? std::optional(LayoutRect{right - previewWidth, top, previewWidth, bodyHeight})
+            ? std::optional(LayoutRect{right - previewWidth, top, previewWidth, contentHeight})
             : std::nullopt
     );
   }
@@ -2340,13 +2345,18 @@ void WorkspaceApplication::prepare(Host& host) {
   host.activePaneBar->setVisible(split);
   for (std::size_t index = 0; index < visible.size(); ++index) {
     const auto tab = visible[index];
-    const LayoutRect bounds{left + (index ? first : 0), top, index ? content - first : first, bodyHeight};
+    const bool single = !split;
+    const LayoutRect bounds = single
+        ? LayoutRect{0, top, width, bodyHeight}
+        : LayoutRect{left + (index ? first : 0), top, index ? content - first : first, bodyHeight};
+    auto* page = m_pages.at(tab).get();
+    page->setContentLeftInset(single ? left : 0.0F);
     if (split && tab == window.active) {
       // Inset by the corner radius on both ends so it reads as an indicator, not a clipped border.
       const float radius = workspaceRadius();
       host.activePaneBar->arrange(renderer, {bounds.x + radius, top, std::max(0.0F, bounds.width - radius * 2), 2});
     }
-    m_pages.at(tab)->prepare(bounds, tab == window.active, index == 0 && left > 0);
+    page->prepare(bounds, tab == window.active, index == 0 && left > 0);
   }
   active.layoutNavigation(renderer);
   syncTooltip(host);

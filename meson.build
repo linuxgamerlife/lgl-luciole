@@ -1,4 +1,4 @@
-project('luciole', ['c', 'cpp'],
+project('lgl-luciole', ['c', 'cpp'],
   version: files('VERSION'),
   meson_version: '>=1.1',
   default_options: [
@@ -48,6 +48,8 @@ if not cpp.has_header('stb/stb_image_resize2.h')
 endif
 tomlplusplus = dependency('tomlplusplus', version: '>=3.4')
 xkbcommon = dependency('xkbcommon')
+vterm = dependency('vterm', version: '>=0.3')
+util = cpp.find_library('util', required: false)
 
 if cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>') != ''
   add_project_arguments('-fexperimental-library', language: 'cpp')
@@ -100,9 +102,9 @@ else
 endif
 fs = import('fs')
 completion_config = configuration_data()
-completion_config.set('BASH_COMPLETIONS', fs.read('assets/completions/luciole.bash'))
-completion_config.set('ZSH_COMPLETIONS', fs.read('assets/completions/_luciole'))
-completion_config.set('FISH_COMPLETIONS', fs.read('assets/completions/luciole.fish'))
+completion_config.set('BASH_COMPLETIONS', fs.read('assets/completions/lgl-luciole.bash'))
+completion_config.set('ZSH_COMPLETIONS', fs.read('assets/completions/_lgl-luciole'))
+completion_config.set('FISH_COMPLETIONS', fs.read('assets/completions/lgl-luciole.fish'))
 completions = configure_file(
   input: 'src/app/completion_scripts.h.in',
   output: 'luciole_completions.h',
@@ -111,7 +113,7 @@ completions = configure_file(
 app_icon = configure_file(
   input: 'src/app/app_icon.h.in',
   output: 'luciole_app_icon.h',
-  configuration: {'APP_ICON': fs.read('assets/icons/dev.noctalia.luciole.svg')},
+  configuration: {'APP_ICON': fs.read('assets/icons/com.linuxgamerlife.lgl-luciole.svg')},
 )
 src_inc = include_directories('src')
 
@@ -367,14 +369,17 @@ platform_lib = static_library('luciole-platform',
     'src/platform/program_launcher.cpp',
     'src/platform/terminal_launcher.cpp',
     'src/platform/terminal_command.cpp',
+    'src/platform/terminal_keys.cpp',
+    'src/platform/terminal_pty.cpp',
+    'src/platform/terminal_session.cpp',
   ),
   protocol_sources,
   protocol_headers,
   include_directories: src_inc,
-  dependencies: [fs_dep, noctalia_ui_dep, wayland_client, gio_unix, dependency('wayland-cursor')],
+  dependencies: [fs_dep, noctalia_ui_dep, wayland_client, gio_unix, dependency('wayland-cursor'), xkbcommon, vterm, util],
 )
 platform_dep = declare_dependency(link_with: platform_lib, include_directories: src_inc,
-  dependencies: [fs_dep, noctalia_ui_dep, wayland_client, gio_unix],
+  dependencies: [fs_dep, noctalia_ui_dep, wayland_client, gio_unix, xkbcommon, vterm, util],
   sources: protocol_headers,
 )
 
@@ -408,6 +413,7 @@ ui_lib = static_library('luciole-ui',
     'src/ui/controls/recursive_permission_editor.cpp',
     'src/ui/controls/selection_contour.cpp',
     'src/ui/controls/tooltip_presenter.cpp',
+    'src/ui/terminal_view.cpp',
     'src/ui/dialogs/archive_dialog.cpp',
     'src/ui/dialogs/batch_rename_dialog.cpp',
     'src/ui/dialogs/dialog_chrome.cpp',
@@ -418,10 +424,11 @@ ui_lib = static_library('luciole-ui',
     'src/ui/palette_file.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [model_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, noctalia_ui_dep, tomlplusplus],
+  dependencies: [model_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, platform_dep, noctalia_ui_dep,
+    tomlplusplus],
 )
 ui_dep = declare_dependency(link_with: ui_lib, include_directories: src_inc,
-  dependencies: [model_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, noctalia_ui_dep],
+  dependencies: [model_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, platform_dep, noctalia_ui_dep],
 )
 
 app_jobs_lib = static_library('luciole-app-jobs',
@@ -433,7 +440,7 @@ app_jobs_dep = declare_dependency(link_with: app_jobs_lib, include_directories: 
   dependencies: [browser_dep, operations_dep],
 )
 
-app = executable('luciole',
+app = executable('lgl-luciole',
   files(
     'src/app/application.cpp',
     'src/app/cli.cpp',
@@ -469,6 +476,7 @@ app = executable('luciole',
     'src/app/page/sidebar_drawer.cpp',
     'src/app/page/status_bar_controller.cpp',
     'src/app/page/submenu_controller.cpp',
+    'src/app/page/terminal_controller.cpp',
     'src/app/page/transfer_controller.cpp',
     'src/app/page/operations_controller.cpp',
     'src/app/page/recent_controller.cpp',
@@ -489,19 +497,19 @@ app = executable('luciole',
 )
 
 configure_file(
-  input: 'assets/dbus/dev.noctalia.luciole.FileManager1.service.in',
-  output: 'dev.noctalia.luciole.FileManager1.service',
+  input: 'assets/dbus/com.linuxgamerlife.lgl-luciole.FileManager1.service.in',
+  output: 'com.linuxgamerlife.lgl-luciole.FileManager1.service',
   configuration: {'bindir': get_option('prefix') / get_option('bindir')},
   install_dir: get_option('datadir') / 'dbus-1/services',
 )
 
 configure_file(
-  input: 'assets/dbus/org.freedesktop.impl.portal.desktop.luciole.service.in',
-  output: 'org.freedesktop.impl.portal.desktop.luciole.service',
+  input: 'assets/dbus/org.freedesktop.impl.portal.desktop.lgl-luciole.service.in',
+  output: 'org.freedesktop.impl.portal.desktop.lgl-luciole.service',
   configuration: {'bindir': get_option('prefix') / get_option('bindir')},
   install_dir: get_option('datadir') / 'dbus-1/services',
 )
-install_data('assets/portal/luciole.portal', install_dir: get_option('datadir') / 'xdg-desktop-portal/portals')
+install_data('assets/portal/lgl-luciole.portal', install_dir: get_option('datadir') / 'xdg-desktop-portal/portals')
 
 tests_opt = get_option('tests')
 build_tests = tests_opt.enabled() or (
@@ -514,15 +522,16 @@ if get_option('benchmarks')
   subdir('tools/bench')
 endif
 
-install_data('LICENSE', install_dir: get_option('datadir') / 'licenses/luciole')
-install_subdir(noctalia_ui_assets_dir / 'fonts', install_dir: get_option('datadir') / 'luciole/assets')
-install_subdir('assets/translations', install_dir: get_option('datadir') / 'luciole/assets')
-install_data('assets/completions/luciole.bash',
+install_data('LICENSE', install_dir: get_option('datadir') / 'licenses/lgl-luciole')
+install_subdir(noctalia_ui_assets_dir / 'fonts', install_dir: get_option('datadir') / 'lgl-luciole/assets')
+install_subdir('assets/translations', install_dir: get_option('datadir') / 'lgl-luciole/assets')
+install_data('assets/noctalia/colors.toml', install_dir: get_option('datadir') / 'lgl-luciole/templates')
+install_data('assets/completions/lgl-luciole.bash',
   install_dir: get_option('datadir') / 'bash-completion/completions',
-  rename: 'luciole',
+  rename: 'lgl-luciole',
 )
-install_data('assets/completions/_luciole', install_dir: get_option('datadir') / 'zsh/site-functions')
-install_data('assets/completions/luciole.fish', install_dir: get_option('datadir') / 'fish/vendor_completions.d')
-install_data('assets/desktop/dev.noctalia.luciole.desktop', install_dir: get_option('datadir') / 'applications')
-install_data('assets/desktop/dev.noctalia.luciole-chooser.desktop', install_dir: get_option('datadir') / 'applications')
-install_data('assets/icons/dev.noctalia.luciole.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
+install_data('assets/completions/_lgl-luciole', install_dir: get_option('datadir') / 'zsh/site-functions')
+install_data('assets/completions/lgl-luciole.fish', install_dir: get_option('datadir') / 'fish/vendor_completions.d')
+install_data('assets/desktop/com.linuxgamerlife.lgl-luciole.desktop', install_dir: get_option('datadir') / 'applications')
+install_data('assets/desktop/com.linuxgamerlife.lgl-luciole-chooser.desktop', install_dir: get_option('datadir') / 'applications')
+install_data('assets/icons/com.linuxgamerlife.lgl-luciole.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')

@@ -220,6 +220,12 @@ void luciole::ViewPreferenceWriter::saveMillerIconSize(int size) {
 void luciole::ViewPreferenceWriter::saveSidebarWidth(int width) {
   m_state->queue({{BrowserPreference::SidebarWidth, width}});
 }
+void luciole::ViewPreferenceWriter::saveTerminalPanelHeight(int height) {
+  m_state->queue({{BrowserPreference::TerminalPanelHeight, height}});
+}
+void luciole::ViewPreferenceWriter::saveTerminalPanel(bool open) {
+  m_state->queue({{BrowserPreference::TerminalPanel, open}});
+}
 void luciole::ViewPreferenceWriter::saveShowSidebar(bool visible) {
   m_state->queue({{BrowserPreference::ShowSidebar, visible}});
 }

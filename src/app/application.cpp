@@ -115,7 +115,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
   try {
     location = launchLocation(initialLocation);
   } catch (const std::exception& error) {
-    std::println(stderr, "luciole: {}", error.what());
+    std::println(stderr, "lgl-luciole: {}", error.what());
     return EXIT_FAILURE;
   }
   // A chooser service never claims the single-instance name: it must not receive ordinary launches.
@@ -226,7 +226,8 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     }
     FileWatchPollSource fontWatch(fontFiles);
     MainLoop loop(
-        connection, {&deferred, &timers, &repeat, &glib, &icons, &fontWatch, &application.imageTextures()},
+        connection, {&deferred, &timers, &repeat, &glib, &icons, &fontWatch, &application.imageTextures(),
+                      &TerminalPollRegistry::instance()},
         [&application, &fileManager, &instance, &chooser] {
           const bool running = application.running();
           if ((fileManager && fileManager->awaitingRequest()) || (chooser && chooser->awaitingRequest())) {
@@ -258,7 +259,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     textInput.cleanup();
     connection.setTextInputService(nullptr);
   } catch (const std::exception& error) {
-    std::println(stderr, "luciole: {}", error.what());
+    std::println(stderr, "lgl-luciole: {}", error.what());
     result = EXIT_FAILURE;
   }
   std::signal(SIGTERM, previousTerm);
