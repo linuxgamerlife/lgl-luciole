@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/noctalia-dev/luciole/commits">
-    <img src="https://img.shields.io/github/last-commit/noctalia-dev/luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=git&logoColor=070722&label=commit" alt="Last commit" />
+  <a href="https://github.com/linuxgamerlife/lgl-luciole/commits">
+    <img src="https://img.shields.io/github/last-commit/linuxgamerlife/lgl-luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=git&logoColor=070722&label=commit" alt="Last commit" />
   </a>
-  <a href="https://github.com/noctalia-dev/luciole/releases/latest">
-    <img src="https://img.shields.io/github/v/release/noctalia-dev/luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722&label=release" alt="Latest release" />
+  <a href="https://github.com/linuxgamerlife/lgl-luciole/tags">
+    <img src="https://img.shields.io/github/v/tag/linuxgamerlife/lgl-luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722&label=release" alt="Latest tag" />
   </a>
-  <a href="https://github.com/noctalia-dev/luciole/stargazers">
-    <img src="https://img.shields.io/github/stars/noctalia-dev/luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722" alt="GitHub stars" />
+  <a href="https://github.com/linuxgamerlife/lgl-luciole/stargazers">
+    <img src="https://img.shields.io/github/stars/linuxgamerlife/lgl-luciole?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722" alt="GitHub stars" />
   </a>
   <a href="https://docs.noctalia.dev/luciole/">
     <img src="https://img.shields.io/badge/docs-FFF59B?style=for-the-badge&logo=gitbook&logoColor=070722&labelColor=FFF59B" alt="Documentation" />
@@ -20,9 +20,19 @@
   </a>
 </p>
 
-# Luciole
+# lgl-luciole
 
-A native Wayland file manager built to stay smooth: quick to start, fluid when scrolling through large folders, and previews that never block the window.
+> **lgl-luciole** is a personal fork of
+> [noctalia-dev/luciole](https://github.com/noctalia-dev/luciole).
+>
+> It adds an embedded terminal panel (F4) with PTY, scrollback, themed
+> ANSI colours and two-way directory sync, plus the `lgl-luciole`
+> package identity for Fedora.
+>
+> Fork branch: `lgl`. Upstream mirror: `main`.
+> Upstream docs still describe the base application.
+
+A personal fork of Luciole, the native Wayland file manager built to stay smooth: quick to start, fluid when scrolling through large folders, and previews that never block the window.
 
 It offers grid, list and Miller column views, tabs, split view and rich file previews, and runs on any Wayland compositor. It also serves as the Open and Save file picker for other applications through xdg-desktop-portal. It pairs naturally with [Noctalia](https://github.com/noctalia-dev/noctalia) and [Umbriel](https://github.com/noctalia-dev/umbriel). Under the hood: C++23, direct Wayland and OpenGL ES, with no Qt or GTK.
 
