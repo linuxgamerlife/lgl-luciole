@@ -257,6 +257,17 @@ std::vector<luciole::TerminalSession::Run> luciole::TerminalSession::runs(int ro
   return buildRuns(m_columns, cells);
 }
 
+luciole::TerminalSession::Cell luciole::TerminalSession::scrollbackCellAt(int line, int column) const {
+  if (line < 0 || static_cast<std::size_t>(line) >= m_scrollback.size()) {
+    return {};
+  }
+  const std::vector<VTermScreenCell>& saved = m_scrollback[static_cast<std::size_t>(line)];
+  if (column < 0 || static_cast<std::size_t>(column) >= saved.size()) {
+    return {};
+  }
+  return decodeCell(saved[static_cast<std::size_t>(column)]);
+}
+
 std::vector<luciole::TerminalSession::Run> luciole::TerminalSession::scrollbackRuns(int line) const {
   if (line < 0 || static_cast<std::size_t>(line) >= m_scrollback.size()) {
     return {};
@@ -307,6 +318,7 @@ int luciole::TerminalSession::onPushLine(int columns, const VTermScreenCell* cel
   session.m_scrollback.emplace_back(cells, cells + columns);
   while (session.m_scrollback.size() > kScrollbackLines) {
     session.m_scrollback.pop_front();
+    ++session.m_scrollbackGeneration;
   }
   return 1;
 }

@@ -92,6 +92,7 @@ test_table = [
   {'name': 'terminal-session', 'deps': [platform_dep]},
   {'name': 'terminal-pty', 'deps': [platform_dep]},
   {'name': 'terminal-layout', 'deps': [platform_dep]},
+  {'name': 'terminal-start', 'deps': [platform_dep]},
   {'name': 'terminal-view', 'deps': [ui_dep]},
   {'name': 'atomic-file', 'deps': [fs_dep]},
   {'name': 'posix-rename', 'deps': [fs_dep]},

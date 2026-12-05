@@ -15,6 +15,7 @@
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
+#include "platform/terminal_layout.h"
 #include "render/animation/motion_service.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -2300,14 +2301,14 @@ void WorkspaceApplication::prepare(Host& host) {
   // only by 1px lines; the plane's top-left corner is rounded where it meets the sidebar.
   const float top = stripHeight + kNavigationToolbarHeight;
   const float bodyHeight = std::max(1.0F, height - top - footer);
-  const float panelHeight = static_cast<float>(active.terminalPanelOccupiedHeight());
-  const float contentHeight = std::max(1.0F, bodyHeight - panelHeight);
+  const bool split = visible.size() == 2;
+  const float panelHeight = split ? 0.0F : static_cast<float>(active.terminalPanelOccupiedHeight());
+  const float contentHeight = luciole::terminalContentHeight(bodyHeight, panelHeight, split);
   active.prepareSidebar(width);
   const float sidebar = active.sidebarWidth();
   active.arrangeSidebar(renderer, top, contentHeight);
   const float left = sidebar;
   const float right = width;
-  const bool split = visible.size() == 2;
   const float previewBudget = right - left - kMinimumPaneWidth * (split ? 2.0F : 1.0F);
   const float previewWidth = active.previewVisible() && previewBudget >= kMinimumPreviewWidth
       ? std::min(static_cast<float>(host.previewDragWidth.value_or(active.previewWidth())), previewBudget)

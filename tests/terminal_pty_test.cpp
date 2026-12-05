@@ -43,6 +43,17 @@ namespace {
     pty.kill();
   }
 
+  void testStartReturns() {
+    luciole::TerminalPty pty;
+    const auto begin = std::chrono::steady_clock::now();
+    pty.start(std::nullopt, "/bin/cat");
+    const auto elapsed = std::chrono::steady_clock::now() - begin;
+    TEST_CHECK(pty.running());
+    TEST_CHECK(pty.fd() >= 0);
+    TEST_CHECK(elapsed < std::chrono::seconds(2));
+    pty.kill();
+  }
+
   void testExit() {
     luciole::TerminalPty pty;
     pty.start(std::optional<std::string>("/tmp"), "/bin/sh");
@@ -84,6 +95,7 @@ int main() {
   testCdCommand();
   testPasteSanitising();
   testWriteQueueCap();
+  testStartReturns();
   testExit();
   return 0;
 }

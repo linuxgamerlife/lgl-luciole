@@ -1030,6 +1030,7 @@
         "too-large": "The pasted text is too large for the terminal."
       },
       "resize": "Resize terminal panel; Up/Down adjusts, Home resets",
+      "starting": "Starting shell...",
       "write-dropped": "Terminal input buffer is full; some input was dropped."
     }
   },

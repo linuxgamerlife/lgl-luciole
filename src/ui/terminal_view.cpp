@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <string>
@@ -78,6 +79,7 @@ TerminalView::TerminalView(float fontSize)
   setFocusable(true);
   setRetainsFocusOnPointerRelease(true);
   setClipChildren(true);
+  setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
 
   m_paletteConnection = paletteChanged().connect([this] { applyPalette(); });
 
@@ -116,6 +118,33 @@ TerminalView::TerminalView(float fontSize)
     if (data.pressed && !focused() && m_focusRequest) {
       m_focusRequest();
     }
+    if (data.button == BTN_RIGHT) {
+      if (data.pressed && m_contextMenu) {
+        m_contextMenu(data.sceneX, data.sceneY);
+      }
+      return;
+    }
+    if (data.button != BTN_LEFT) {
+      return;
+    }
+    if (data.pressed) {
+      beginSelection(data);
+    } else {
+      m_draggingSelection = false;
+    }
+  });
+
+  setOnMotion([this](const PointerData& data) {
+    if (m_draggingSelection) {
+      extendSelection(data);
+    }
+  });
+
+  setOnCancel([this] {
+    m_draggingSelection = false;
+    m_clickCount = 0;
+    m_lastClickTime = 0;
+    m_lastClickCell = {};
   });
 
   setOnKeyDown([this](const KeyData& data) {
@@ -185,8 +214,32 @@ void TerminalView::setFocusRequestCallback(FocusRequestCallback callback) {
   m_focusRequest = std::move(callback);
 }
 
+void TerminalView::setContextMenuCallback(ContextMenuCallback callback) {
+  m_contextMenu = std::move(callback);
+}
+
 void TerminalView::feed(std::string_view bytes) {
   m_session.feed(bytes);
+  const std::uint64_t generation = m_session.scrollbackGeneration();
+  const std::uint64_t evicted = generation - m_lastScrollbackGeneration;
+  m_lastScrollbackGeneration = generation;
+  if (m_selection) {
+    if (selectionTouchesLive()) {
+      m_selection.reset();
+    } else if (evicted > 0) {
+      const int lines = static_cast<int>(
+          std::min<std::uint64_t>(evicted, static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
+      );
+      const auto [start, end] = normalizedSelection();
+      (void)end;
+      if (start.line < lines) {
+        m_selection.reset();
+      } else {
+        m_selection->anchor.line -= lines;
+        m_selection->cursor.line -= lines;
+      }
+    }
+  }
   markLayoutDirty();
 }
 
@@ -194,6 +247,9 @@ void TerminalView::clear() {
   m_session.reset();
   m_scrollOffset = 0;
   m_lastScrollback = m_session.scrollbackCount();
+  m_lastScrollbackGeneration = m_session.scrollbackGeneration();
+  m_selection.reset();
+  m_draggingSelection = false;
   markLayoutDirty();
 }
 
@@ -209,6 +265,178 @@ void TerminalView::setScrollOffset(int offset) {
 }
 
 void TerminalView::scrollBy(int lines) { setScrollOffset(m_scrollOffset + lines); }
+
+std::optional<TerminalView::CellPosition> TerminalView::cellAtPointer(float localX, float localY) const {
+  const auto mapped = luciole::terminalCellAtPoint(
+      localX, localY, kTextPadding, m_cellWidth, m_lineHeight, m_session.columns(), m_session.rows(),
+      m_scrollOffset, m_session.scrollbackCount()
+  );
+  return CellPosition{.line = mapped.line, .column = mapped.column};
+}
+
+luciole::TerminalSession::Cell TerminalView::cellAtVirtual(int line, int column) const {
+  const int scrollback = m_session.scrollbackCount();
+  if (line < scrollback) {
+    return m_session.scrollbackCellAt(line, column);
+  }
+  return m_session.cellAt(line - scrollback, column);
+}
+
+std::pair<TerminalView::CellPosition, TerminalView::CellPosition> TerminalView::normalizedSelection() const {
+  if (!m_selection) {
+    return {};
+  }
+  CellPosition start = m_selection->anchor;
+  CellPosition end = m_selection->cursor;
+  if (end.line < start.line || (end.line == start.line && end.column < start.column)) {
+    std::swap(start, end);
+  }
+  return {start, end};
+}
+
+bool TerminalView::isSelected(int line, int column) const {
+  if (!m_selection) {
+    return false;
+  }
+  const auto [start, end] = normalizedSelection();
+  if (line < start.line || line > end.line) {
+    return false;
+  }
+  if (line == start.line && column < start.column) {
+    return false;
+  }
+  if (line == end.line && column > end.column) {
+    return false;
+  }
+  return true;
+}
+
+bool TerminalView::selectionTouchesLive() const {
+  if (!m_selection) {
+    return false;
+  }
+  const auto [start, end] = normalizedSelection();
+  (void)start;
+  return end.line >= m_session.scrollbackCount();
+}
+
+void TerminalView::beginSelection(const PointerData& data) {
+  const auto cell = cellAtPointer(data.localX, data.localY);
+  if (!cell) {
+    return;
+  }
+  const bool sameCell = m_lastClickCell.line == cell->line && m_lastClickCell.column == cell->column;
+  if (data.time != 0 && m_lastClickTime != 0 && data.time >= m_lastClickTime
+      && data.time - m_lastClickTime <= 400 && sameCell) {
+    ++m_clickCount;
+  } else {
+    m_clickCount = 1;
+  }
+  m_lastClickTime = data.time;
+  m_lastClickCell = *cell;
+  if (m_clickCount >= 3) {
+    selectLine(*cell);
+    m_clickCount = 0;
+    m_draggingSelection = false;
+  } else if (m_clickCount == 2) {
+    selectWord(*cell);
+    m_draggingSelection = false;
+  } else {
+    m_selection = Selection{.anchor = *cell, .cursor = *cell};
+    m_draggingSelection = true;
+  }
+  markLayoutDirty();
+}
+
+void TerminalView::extendSelection(const PointerData& data) {
+  if (!m_selection) {
+    return;
+  }
+  int lines = 0;
+  if (data.localY < kTextPadding) {
+    lines = static_cast<int>(std::ceil((kTextPadding - data.localY) / std::max(1.0F, m_lineHeight)));
+  } else if (data.localY > height() - kTextPadding) {
+    lines = -static_cast<int>(std::ceil((data.localY - (height() - kTextPadding)) / std::max(1.0F, m_lineHeight)));
+  }
+  if (lines != 0) {
+    scrollBy(std::clamp(lines, -10, 10));
+  }
+  if (const auto cell = cellAtPointer(data.localX, data.localY); cell) {
+    m_selection->cursor = *cell;
+    markLayoutDirty();
+  }
+}
+
+void TerminalView::selectWord(CellPosition cell) {
+  const int columns = std::max(1, m_session.columns());
+  const auto wordCell = [this, line = cell.line](int column) {
+    const auto value = cellAtVirtual(line, column);
+    return value.width > 0 && !value.text.empty() && value.text != " ";
+  };
+  int from = std::clamp(cell.column, 0, columns - 1);
+  int to = from;
+  if (wordCell(from)) {
+    while (from > 0 && wordCell(from - 1)) {
+      --from;
+    }
+    while (to + 1 < columns && wordCell(to + 1)) {
+      ++to;
+    }
+  }
+  m_selection = Selection{.anchor = CellPosition{cell.line, from}, .cursor = CellPosition{cell.line, to}};
+}
+
+void TerminalView::selectLine(CellPosition cell) {
+  const int columns = std::max(1, m_session.columns());
+  m_selection = Selection{
+      .anchor = CellPosition{cell.line, 0}, .cursor = CellPosition{cell.line, columns - 1}};
+}
+
+void TerminalView::selectAllVisible() {
+  const int columns = std::max(1, m_session.columns());
+  const int rows = std::max(1, m_session.rows());
+  const int first = m_session.scrollbackCount();
+  m_selection = Selection{
+      .anchor = CellPosition{first, 0}, .cursor = CellPosition{first + rows - 1, columns - 1}};
+  markLayoutDirty();
+}
+
+void TerminalView::clearSelection() {
+  if (!m_selection) {
+    return;
+  }
+  m_selection.reset();
+  markLayoutDirty();
+}
+
+std::string TerminalView::selectionText() const {
+  if (!m_selection) {
+    return {};
+  }
+  const auto [start, end] = normalizedSelection();
+  const int columns = std::max(1, m_session.columns());
+  std::string text;
+  for (int line = start.line; line <= end.line; ++line) {
+    const int from = std::clamp(line == start.line ? start.column : 0, 0, columns - 1);
+    const int to = std::clamp(line == end.line ? end.column : columns - 1, 0, columns - 1);
+    std::string row;
+    for (int column = from; column <= to; ++column) {
+      const auto cell = cellAtVirtual(line, column);
+      if (cell.width == 0) {
+        continue;
+      }
+      row += cell.text.empty() ? " " : cell.text;
+    }
+    while (!row.empty() && row.back() == ' ') {
+      row.pop_back();
+    }
+    if (line > start.line) {
+      text.push_back('\n');
+    }
+    text += row;
+  }
+  return text;
+}
 
 void TerminalView::updateMetrics(Renderer& renderer) {
   const float scale = renderer.renderScale();
@@ -261,26 +489,38 @@ void TerminalView::rebuildMarkup() {
   const Color defaultForeground = m_session.defaultForeground();
   const Color defaultBackground = m_session.defaultBackground();
   const Color cursorBackground = cursorColor();
+  const Color selectionTint = resolveColorSpec(colorSpecFromRole(ColorRole::Primary));
   const bool showCursor = m_scrollOffset == 0 && m_session.cursorVisible();
   const int columns = std::max(1, m_session.columns());
   const int rows = std::max(1, m_session.rows());
+  const int scrollback = m_session.scrollbackCount();
   const int cursorRow = std::clamp(m_session.cursorRow(), 0, rows - 1);
   const int cursorColumn = std::clamp(m_session.cursorColumn(), 0, columns - 1);
+  const auto selectionRows = m_selection ? std::optional(normalizedSelection()) : std::nullopt;
   std::string markup;
   for (int row = 0; row < rows; ++row) {
     if (row > 0) {
       markup.push_back('\n');
     }
     const int liveRow = row - m_scrollOffset;
-    if (showCursor && row == cursorRow) {
+    const int virtualLine = scrollback + liveRow;
+    const bool cursorLine = showCursor && row == cursorRow;
+    const bool selectedLine =
+        selectionRows && virtualLine >= selectionRows->first.line && virtualLine <= selectionRows->second.line;
+    if (cursorLine || selectedLine) {
       for (int column = 0; column < columns; ++column) {
-        const auto cell = m_session.cellAt(liveRow, column);
+        const auto cell = cellAtVirtual(virtualLine, column);
         if (cell.width == 0) {
           continue;
         }
-        if (column == cursorColumn) {
-          const std::string_view text = cell.text.empty() ? std::string_view(" ") : std::string_view(cell.text);
+        const std::string_view text = cell.text.empty() ? std::string_view(" ") : std::string_view(cell.text);
+        if (cursorLine && column == cursorColumn) {
           appendSpan(markup, text, defaultBackground, cursorBackground, true, cell.bold, defaultForeground);
+        } else if (isSelected(virtualLine, column)) {
+          const Color base = cell.drawBackground ? cell.background : defaultBackground;
+          appendSpan(
+              markup, text, cell.foreground, lerpColor(base, selectionTint, 0.35F), true, cell.bold, defaultForeground
+          );
         } else {
           appendSpan(
               markup, cell.text, cell.foreground, cell.background, cell.drawBackground, cell.bold, defaultForeground
@@ -290,13 +530,10 @@ void TerminalView::rebuildMarkup() {
       continue;
     }
     std::vector<luciole::TerminalSession::Run> runs;
-    if (liveRow >= 0) {
-      runs = m_session.runs(liveRow);
-    } else {
-      const int savedLine = m_session.scrollbackCount() + liveRow;
-      if (savedLine >= 0) {
-        runs = m_session.scrollbackRuns(savedLine);
-      }
+    if (virtualLine >= scrollback) {
+      runs = m_session.runs(virtualLine - scrollback);
+    } else if (virtualLine >= 0) {
+      runs = m_session.scrollbackRuns(virtualLine);
     }
     for (const auto& run : runs) {
       appendSpan(markup, run.text, run.foreground, run.background, run.drawBackground, run.bold, defaultForeground);

@@ -3,6 +3,7 @@
 #include "core/poll_source.h"
 #include "core/timer_manager.h"
 #include "platform/terminal_pty.h"
+#include "platform/terminal_start.h"
 
 #include <functional>
 #include <memory>
@@ -99,8 +100,15 @@ private:
   void writePaste(std::string_view bytes);
   void restoreFocus();
   void confirmPaste(std::string bytes);
+  void pasteFromClipboard();
+  void copySelection();
+  void openTerminalMenu(float x, float y);
   void pump();
-  void restartSession(std::optional<std::string> cwd);
+  void restartSession(std::optional<std::string> cwd, bool showStarting = false);
+  void scheduleStart(std::optional<std::string> cwd);
+  void cancelPendingStart();
+  void startPendingSession();
+  void flushEarlyInput();
   void stopSession();
   bool followDirectoryEnabled() const;
   void startDirectoryPoll();
@@ -130,6 +138,12 @@ private:
   std::string m_shellPath;
   bool m_inputPending = false;
   bool m_keyMayLeavePartialLine = false;
+  luciole::TerminalStartGate m_startGate;
+  luciole::TerminalEarlyInput m_earlyInput;
+  TimerManager::TimerId m_startTimer = 0;
+  std::optional<std::string> m_startCwd;
+  bool m_startingLine = false;
+  bool m_terminalMenuOpen = false;
   TimerManager::TimerId m_directoryTimer = 0;
   bool m_syncingFromTerminal = false;
 };

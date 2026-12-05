@@ -22,6 +22,7 @@
 #include "ui/controls/label.h"
 #include "ui/dialogs/dialog_chrome.h"
 #include "ui/palette.h"
+#include "ui/terminal_menu.h"
 #include "ui/terminal_view.h"
 #include "wayland/wayland_seat.h"
 
@@ -121,7 +122,10 @@ void TerminalController::MasterPollSource::dispatch(const std::vector<pollfd>& f
 TerminalController::TerminalController(PageContext& page, luciole::ViewPreferenceWriter& preferences)
     : m_page(page), m_preferences(preferences) {}
 
-TerminalController::~TerminalController() { stopSession(); }
+TerminalController::~TerminalController() {
+  cancelPendingStart();
+  stopSession();
+}
 
 int TerminalController::maximumHeight() const {
   const int pageHeight = static_cast<int>(m_page.surface().height());
@@ -179,6 +183,7 @@ std::unique_ptr<Flex> TerminalController::build() {
       m_page.dispatcher().setFocus(m_view);
     }
   });
+  m_view->setContextMenuCallback([this](float x, float y) { openTerminalMenu(x, y); });
 
   auto panel = ui::column(
       {.out = &m_panel,
@@ -363,21 +368,18 @@ bool TerminalController::focused() const {
 }
 
 void TerminalController::key(const KeyboardEvent& event) {
-  if (event.pressed && !event.preedit
+  const bool copyChord = event.pressed && !event.preedit
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Shift)) == (KeyMod::Ctrl | KeyMod::Shift)
-      && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V)) {
-    if (const auto text = m_page.clipboard().clipboardText(); text.has_value() && !text->empty()) {
-      if (text->size() > kTerminalPasteLimit) {
-        m_page.actionError(i18n::tr("terminal.panel.paste.too-large"));
-        return;
-      }
-      std::string bytes = luciole::pasteBytes(*text);
-      if (luciole::pasteNeedsConfirmation(*text)) {
-        confirmPaste(std::move(bytes));
-      } else {
-        writePaste(bytes);
-      }
-    }
+      && (event.sym == XKB_KEY_c || event.sym == XKB_KEY_C);
+  if (copyChord) {
+    copySelection();
+    return;
+  }
+  const bool pasteChord = event.pressed && !event.preedit
+      && (event.modifiers & (KeyMod::Ctrl | KeyMod::Shift)) == (KeyMod::Ctrl | KeyMod::Shift)
+      && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V);
+  if (pasteChord) {
+    pasteFromClipboard();
     return;
   }
   if (m_view != nullptr) {
@@ -388,8 +390,71 @@ void TerminalController::key(const KeyboardEvent& event) {
   }
 }
 
+void TerminalController::pasteFromClipboard() {
+  if (!m_open) {
+    return;
+  }
+  if (const auto text = m_page.clipboard().clipboardText(); text.has_value() && !text->empty()) {
+    if (text->size() > kTerminalPasteLimit) {
+      m_page.actionError(i18n::tr("terminal.panel.paste.too-large"));
+      return;
+    }
+    std::string bytes = luciole::pasteBytes(*text);
+    if (luciole::pasteNeedsConfirmation(*text)) {
+      confirmPaste(std::move(bytes));
+    } else {
+      writePaste(bytes);
+    }
+  }
+}
+
+void TerminalController::copySelection() {
+  if (m_view == nullptr) {
+    return;
+  }
+  const std::string text = m_view->selectionText();
+  if (!text.empty()) {
+    m_page.clipboard().setClipboardText(text);
+  }
+}
+
+void TerminalController::openTerminalMenu(float x, float y) {
+  if (m_view == nullptr) {
+    return;
+  }
+  const bool hasSelection = !m_view->selectionText().empty();
+  m_page.showContextMenu(
+      luciole::terminalMenuEntries(hasSelection),
+      [this](int action) {
+        if (action == static_cast<int>(luciole::TerminalMenuAction::Copy)) {
+          copySelection();
+        } else if (action == static_cast<int>(luciole::TerminalMenuAction::Paste)) {
+          pasteFromClipboard();
+        } else if (action == static_cast<int>(luciole::TerminalMenuAction::SelectAll)) {
+          if (m_open && m_view != nullptr) {
+            m_view->selectAllVisible();
+          }
+        }
+      },
+      {x, y, 1, 1}
+  );
+  if (m_page.popupSurface() != nullptr) {
+    m_terminalMenuOpen = true;
+    m_page.activePopup().bind(ActivePopup::Kind::Menu, [this] {
+      m_terminalMenuOpen = false;
+      restoreFocus();
+    });
+  }
+}
+
 void TerminalController::writeKeyInput(std::string_view bytes) {
   if (bytes.empty()) {
+    return;
+  }
+  if (m_startGate.pending()) {
+    if (!m_earlyInput.append(bytes, m_keyMayLeavePartialLine, luciole::TerminalPty::kMaximumPendingBytes)) {
+      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+    }
     return;
   }
   const std::size_t accepted = m_pty.write(bytes);
@@ -409,6 +474,12 @@ void TerminalController::writeKeyInput(std::string_view bytes) {
 
 void TerminalController::writePaste(std::string_view bytes) {
   if (bytes.empty()) {
+    return;
+  }
+  if (m_startGate.pending()) {
+    if (!m_earlyInput.append(bytes, true, luciole::TerminalPty::kMaximumPendingBytes)) {
+      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+    }
     return;
   }
   const std::size_t accepted = m_pty.write(bytes);
@@ -496,6 +567,13 @@ void TerminalController::open(bool focus) {
   m_shellPath.clear();
   m_sentPath.clear();
   m_lastSyncedPath.clear();
+  m_inputPending = false;
+  m_startingLine = true;
+  m_earlyInput.clear();
+  if (m_view != nullptr) {
+    m_view->clear();
+    m_view->feed(i18n::tr("terminal.panel.starting") + "\n");
+  }
   std::optional<std::string> cwd;
   if (const auto& location = m_page.browser().model().snapshot().location; location) {
     cwd = location->nativePath();
@@ -503,19 +581,52 @@ void TerminalController::open(bool focus) {
     m_sentPath = m_lastSyncedPath;
     syncLocation(*location);
   }
-  restartSession(cwd);
   m_preferences.saveTerminalPanel(true);
   if (focus && m_view != nullptr) {
     m_page.dispatcher().setFocus(m_view);
   }
   m_page.surface().requestLayout();
+  scheduleStart(std::move(cwd));
 }
 
-void TerminalController::restartSession(std::optional<std::string> cwd) {
+void TerminalController::scheduleStart(std::optional<std::string> cwd) {
+  cancelPendingStart();
+  m_startCwd = std::move(cwd);
+  m_startGate.request();
+  m_startTimer = TimerManager::instance().start(
+      0, std::chrono::milliseconds(0), [this] { startPendingSession(); }, false
+  );
+}
+
+void TerminalController::cancelPendingStart() {
+  if (m_startTimer != 0) {
+    TimerManager::instance().cancel(m_startTimer);
+    m_startTimer = 0;
+  }
+  m_startGate.cancel();
+  m_startCwd.reset();
+}
+
+void TerminalController::startPendingSession() {
+  m_startTimer = 0;
+  if (!m_open || !m_startGate.take()) {
+    return;
+  }
+  std::optional<std::string> cwd = std::move(m_startCwd);
+  m_startCwd.reset();
+  restartSession(std::move(cwd), true);
+}
+
+void TerminalController::restartSession(std::optional<std::string> cwd, bool showStarting) {
+  cancelPendingStart();
   stopSession();
   m_inputPending = false;
+  m_startingLine = showStarting;
   if (m_view != nullptr) {
     m_view->clear();
+    if (showStarting) {
+      m_view->feed(i18n::tr("terminal.panel.starting") + "\n");
+    }
   }
   try {
     m_pty.start(cwd, shellChoice(m_page.settings().terminalShell));
@@ -523,6 +634,7 @@ void TerminalController::restartSession(std::optional<std::string> cwd) {
     m_ptyRows = 24;
     pushPtySize(m_view != nullptr ? m_view->columns() : 80, m_view != nullptr ? m_view->rows() : 24);
   } catch (const luciole::FileErrorException& failure) {
+    m_startingLine = false;
     if (m_view != nullptr) {
       m_view->feed(i18n::tr("terminal.panel.failed", "message", failure.error().message) + "\n");
     }
@@ -533,13 +645,38 @@ void TerminalController::restartSession(std::optional<std::string> cwd) {
     );
     TerminalPollRegistry::instance().attach(m_poll);
     m_pollAttached = true;
+    flushEarlyInput();
   }
   startDirectoryPoll();
+}
+
+void TerminalController::flushEarlyInput() {
+  const bool pending = m_earlyInput.pending();
+  std::string bytes = m_earlyInput.take();
+  m_earlyInput.clear();
+  m_inputPending = pending;
+  if (bytes.empty()) {
+    return;
+  }
+  const std::size_t accepted = m_pty.write(bytes);
+  if (accepted < bytes.size()) {
+    m_inputPending = true;
+    if (m_pty.fd() >= 0) {
+      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+    }
+  }
 }
 
 void TerminalController::close() {
   if (!m_open) {
     return;
+  }
+  cancelPendingStart();
+  m_earlyInput.clear();
+  m_startingLine = false;
+  if (m_terminalMenuOpen) {
+    m_terminalMenuOpen = false;
+    m_page.closePopup();
   }
   if (m_page.activePopup().kind() == ActivePopup::Kind::TerminalPaste) {
     m_page.closePopup();
@@ -569,6 +706,10 @@ void TerminalController::pump() {
   while (true) {
     const auto count = ::read(fd, buffer.data(), buffer.size());
     if (count > 0) {
+      if (m_startingLine) {
+        m_view->clear();
+        m_startingLine = false;
+      }
       m_view->feed(std::string_view(buffer.data(), static_cast<std::size_t>(count)));
       continue;
     }

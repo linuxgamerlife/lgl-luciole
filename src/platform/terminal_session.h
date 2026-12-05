@@ -55,6 +55,9 @@ namespace luciole {
 
     // Lines scrolled off the top, oldest first.
     int scrollbackCount() const noexcept { return static_cast<int>(m_scrollback.size()); }
+    // Increments when the oldest scrollback line is evicted at the cap.
+    std::uint64_t scrollbackGeneration() const noexcept { return m_scrollbackGeneration; }
+    Cell scrollbackCellAt(int line, int column) const;
     std::vector<Run> scrollbackRuns(int line) const;
 
     // Re-derives the ANSI table from the current palette.
@@ -92,5 +95,6 @@ namespace luciole {
     std::array<Color, 16> m_ansiColors{};
     std::vector<bool> m_dirty;
     std::deque<std::vector<VTermScreenCell>> m_scrollback;
+    std::uint64_t m_scrollbackGeneration = 0;
   };
 } // namespace luciole
