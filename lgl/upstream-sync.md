@@ -31,7 +31,7 @@ git log --oneline -1
 git tag backup/pre-upstream-$(date +%Y%m%d-%H%M)
 ```
 
-The tag is the rollback point. Delete it once the merge is verified and pushed.
+The tag is the rollback point. It is local and is not pushed by the publish steps; remove it after verification, as shown under Publish.
 
 ## 2. Align main with upstream
 
@@ -149,7 +149,7 @@ distrobox enter fedora-dev1 -- bash -lc '
 distrobox enter fedora-dev1 -- bash -lc 'cd /run/host/development/cool_apps/luciole && ldd build-spike/lgl-luciole | grep vterm'
 ```
 
-Smoke test, because the tests do not cover the panel:
+Manual tests, run by the maintainer. The automated suite does not cover the panel:
 
 1. F4 opens, closes, restores focus, and the state survives a restart.
 2. Typing, Tab completion, Shift+Tab, Ctrl+C and Ctrl+D reach the shell.
@@ -172,7 +172,7 @@ distrobox enter fedora-dev1 -- bash -lc '
 '
 ```
 
-3. Install and smoke test the packaged build, including the FileManager1 service and the portal backend.
+3. Install and manually test the packaged build, including the FileManager1 service and the portal backend.
 
 ## 8. Publish
 
@@ -183,6 +183,23 @@ git push github lgl-<version>-<release>
 ```
 
 `main` is optional on GitHub. If it is mirrored, push it after step 2. Never push `upstream`; its push URL is `no_push`.
+
+### Cleanup the rollback tag
+
+Once the merge is verified, tested, packaged and pushed:
+
+```sh
+git tag -d backup/pre-upstream-<timestamp>
+```
+
+The tag is local, so that command is enough. If you ever pushed it to a remote, delete those refs too:
+
+```sh
+git push github --delete backup/pre-upstream-<timestamp>
+git push origin --delete backup/pre-upstream-<timestamp>
+```
+
+Keep the tag until the packaged build has been installed and tested. It is the only way back to the pre-merge tree without rewriting history.
 
 ## 9. Rollback
 
