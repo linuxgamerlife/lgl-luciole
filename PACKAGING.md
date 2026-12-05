@@ -14,16 +14,16 @@ The package metadata in [nix/package.nix](nix/package.nix) uses:
 
 | Field | Value |
 | --- | --- |
-| Package / binary | `luciole` |
+| Package / binary | `lgl-luciole` |
 | Display name | Luciole |
-| Application ID | `dev.noctalia.luciole` |
-| File chooser application ID | `dev.noctalia.luciole-chooser` |
+| Application ID | `com.linuxgamerlife.lgl-luciole` |
+| File chooser application ID | `com.linuxgamerlife.lgl-luciole-chooser` |
 | Homepage | <https://github.com/noctalia-dev/luciole> |
 | Version | [VERSION](VERSION), read by Meson |
 | License | MIT ([LICENSE](LICENSE)); also ship the Tabler font notice |
-| Desktop entry | `dev.noctalia.luciole.desktop` |
-| File chooser desktop entry | `dev.noctalia.luciole-chooser.desktop` (hidden, reuses the application icon) |
-| Application icon | `dev.noctalia.luciole.svg` |
+| Desktop entry | `com.linuxgamerlife.lgl-luciole.desktop` |
+| File chooser desktop entry | `com.linuxgamerlife.lgl-luciole-chooser.desktop` (hidden, reuses the application icon) |
+| Application icon | `com.linuxgamerlife.lgl-luciole.svg` |
 
 ## Platforms and toolchain
 
@@ -141,21 +141,22 @@ Native packages should use normal system GIO module paths. Nix wrappers expose t
 With relative `datadir=share`, Meson installs:
 
 ```text
-<prefix>/bin/luciole
-<prefix>/share/luciole/assets/fonts/noctalia-tabler.ttf
-<prefix>/share/luciole/assets/fonts/tabler.json
-<prefix>/share/luciole/assets/fonts/tabler-icons-license.txt
-<prefix>/share/luciole/assets/translations/*.json
-<prefix>/share/dbus-1/services/dev.noctalia.luciole.FileManager1.service
-<prefix>/share/dbus-1/services/org.freedesktop.impl.portal.desktop.luciole.service
-<prefix>/share/xdg-desktop-portal/portals/luciole.portal
-<prefix>/share/applications/dev.noctalia.luciole.desktop
-<prefix>/share/applications/dev.noctalia.luciole-chooser.desktop
-<prefix>/share/icons/hicolor/scalable/apps/dev.noctalia.luciole.svg
-<prefix>/share/bash-completion/completions/luciole
-<prefix>/share/zsh/site-functions/_luciole
-<prefix>/share/fish/vendor_completions.d/luciole.fish
-<prefix>/share/licenses/luciole/LICENSE
+<prefix>/bin/lgl-luciole
+<prefix>/share/lgl-luciole/assets/fonts/noctalia-tabler.ttf
+<prefix>/share/lgl-luciole/assets/fonts/tabler.json
+<prefix>/share/lgl-luciole/assets/fonts/tabler-icons-license.txt
+<prefix>/share/lgl-luciole/assets/translations/*.json
+<prefix>/share/lgl-luciole/templates/colors.toml
+<prefix>/share/dbus-1/services/com.linuxgamerlife.lgl-luciole.FileManager1.service
+<prefix>/share/dbus-1/services/org.freedesktop.impl.portal.desktop.lgl-luciole.service
+<prefix>/share/xdg-desktop-portal/portals/lgl-luciole.portal
+<prefix>/share/applications/com.linuxgamerlife.lgl-luciole.desktop
+<prefix>/share/applications/com.linuxgamerlife.lgl-luciole-chooser.desktop
+<prefix>/share/icons/hicolor/scalable/apps/com.linuxgamerlife.lgl-luciole.svg
+<prefix>/share/bash-completion/completions/lgl-luciole
+<prefix>/share/zsh/site-functions/_lgl-luciole
+<prefix>/share/fish/vendor_completions.d/lgl-luciole.fish
+<prefix>/share/licenses/lgl-luciole/LICENSE
 ```
 
 Ship the fonts directory and its license together. No AppStream/metainfo file, manual page or systemd unit is currently installed.
@@ -165,26 +166,26 @@ Ship the fonts directory and its license together. No AppStream/metainfo file, m
 Luciole looks for its assets (translations and fonts) in this order:
 
 1. `LUCIOLE_APP_ASSETS_DIR` for the translations and `LUCIOLE_LIBRARY_ASSETS_DIR` for the fonts. An invalid override logs a warning and the search continues.
-2. `assets/` beside the resolved executable, then in its parent directory. A source-tree build such as `./build-package/luciole` therefore uses the checkout's `assets/` and `lib/assets/` unaided.
-3. `<prefix>/<datadir>/luciole/assets`, compiled into the binary. `DESTDIR` does not change it.
+2. `assets/` beside the resolved executable, then in its parent directory. A source-tree build such as `./build-package/lgl-luciole` therefore uses the checkout's `assets/` and `lib/assets/` unaided.
+3. `<prefix>/<datadir>/lgl-luciole/assets`, compiled into the binary. `DESTDIR` does not change it.
 
 A staged-install smoke test must point to its staged assets. Remove development overrides from installed launchers and verify that the final installation resolves its assets unaided.
 
 ### D-Bus activation
 
-`dev.noctalia.luciole.FileManager1.service` registers `org.freedesktop.FileManager1` and starts the configured absolute binary path with `--file-manager-service`. Keep the prefix correct and make the session's Wayland environment available to activation. The file is named after Luciole, as Dolphin's `org.kde.dolphin.FileManager1.service` is, so it never conflicts with the generic `org.freedesktop.FileManager1.service` that Nautilus ships. When several file managers provide the name, the bus activates one of them. To prefer Luciole, a user copies this file to `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`, which takes precedence over system directories.
+`com.linuxgamerlife.lgl-luciole.FileManager1.service` registers `org.freedesktop.FileManager1` and starts the configured absolute binary path with `--file-manager-service`. Keep the prefix correct and make the session's Wayland environment available to activation. The file is named after Luciole, as Dolphin's `org.kde.dolphin.FileManager1.service` is, so it never conflicts with the generic `org.freedesktop.FileManager1.service` that Nautilus ships. When several file managers provide the name, the bus activates one of them. To prefer Luciole, a user copies this file to `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`, which takes precedence over system directories.
 
-Installing Luciole does not select it as the `inode/directory` MIME default. The application also owns `dev.noctalia.luciole` for single-instance forwarding, without a separate service file for that name.
+Installing Luciole does not select it as the `inode/directory` MIME default. The application also owns `com.linuxgamerlife.lgl-luciole` for single-instance forwarding, without a separate service file for that name.
 
 ### FileChooser portal backend
 
-Ship `luciole.portal` and its generated session service together. They register `org.freedesktop.impl.portal.FileChooser` on `org.freedesktop.impl.portal.desktop.luciole`; activation runs `<bindir>/luciole --file-chooser-service`. Chooser windows use the Wayland app ID `dev.noctalia.luciole-chooser`; install its NoDisplay desktop entry so shells resolve the chooser's name and icon from the same Luciole artwork.
+Ship `lgl-luciole.portal` and its generated session service together. They register `org.freedesktop.impl.portal.FileChooser` on `org.freedesktop.impl.portal.desktop.lgl-luciole`; activation runs `<bindir>/lgl-luciole --file-chooser-service`. Chooser windows use the Wayland app ID `com.linuxgamerlife.lgl-luciole-chooser`; install its NoDisplay desktop entry so shells resolve the chooser's name and icon from the same Luciole artwork.
 
 The portal file has no `UseIn` key. Session integration must select it in `portals.conf`, for example:
 
 ```ini
 [preferred]
-org.freedesktop.impl.portal.FileChooser=luciole;gtk
+org.freedesktop.impl.portal.FileChooser=lgl-luciole;gtk
 ```
 
 Keep the session's other portal preferences when adding this entry; configuration files are selected as a whole rather than merged. End-user setup for distribution packages and NixOS is in the [file picker guide](docs/user/file-picker.md).
@@ -199,13 +200,13 @@ Meson installs static Bash, Zsh and Fish scripts. Packaging does not need to run
 
 | Path | Purpose |
 | --- | --- |
-| `$XDG_CONFIG_HOME/luciole/config.toml` | Optional user/declarative base configuration |
-| `$XDG_CONFIG_HOME/luciole/settings.toml` | Writable GUI overrides |
-| `$XDG_CONFIG_HOME/luciole/colors.toml` | Optional palette handoff |
+| `$XDG_CONFIG_HOME/lgl-luciole/config.toml` | Optional user/declarative base configuration |
+| `$XDG_CONFIG_HOME/lgl-luciole/settings.toml` | Writable GUI overrides |
+| `$XDG_CONFIG_HOME/lgl-luciole/colors.toml` | Optional palette handoff |
 | `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` | Shared user bookmarks |
-| `$XDG_STATE_HOME/luciole/state.toml` | Private application state |
+| `$XDG_STATE_HOME/lgl-luciole/state.toml` | Private application state |
 | `$XDG_CACHE_HOME/thumbnails/` | Shared regenerable thumbnail cache |
-| `$XDG_DATA_HOME/luciole/scripts/` | User-installed scripts |
+| `$XDG_DATA_HOME/lgl-luciole/scripts/` | User-installed scripts |
 
 XDG defaults apply when roots are unset. Luciole does not search `/etc/xdg` or a packaged default configuration. Do not populate users' settings, state, bookmarks, scripts or caches from a system package. Keep `settings.toml` writable when a declarative tool owns `config.toml`. See [configuration](docs/user/configuration.md) for format and precedence.
 

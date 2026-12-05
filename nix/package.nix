@@ -103,7 +103,7 @@ let
   svgWithGlycin = librsvg.override { gdk-pixbuf = pixbufWithGlycin; };
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "luciole";
+  pname = "lgl-luciole";
   version = lib.fileContents ../VERSION;
 
   src = lib.cleanSourceWith {
@@ -180,7 +180,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   mesonBuildType = "release";
   postFixup = ''
-    wrapProgram "$out/bin/luciole" \
+    wrapProgram "$out/bin/lgl-luciole" \
       --suffix PATH : "${
         lib.makeBinPath [
           xdg-terminal-exec

@@ -61,9 +61,9 @@ let
     {
       source =
         if home then
-          config.xdg.configFile."luciole/config.toml".source
+          config.xdg.configFile."lgl-luciole/config.toml".source
         else
-          config.xdg.config.files."luciole/config.toml".source;
+          config.xdg.config.files."lgl-luciole/config.toml".source;
       inherit (config.programs.luciole) checkConfig;
       packages = if home then config.home.packages else config.packages;
     };

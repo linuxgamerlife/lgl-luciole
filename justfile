@@ -36,7 +36,7 @@ _ensure-configured m=mode:
         exit
     fi
     configured_project="$(meson introspect --projectinfo "build-$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["descriptive_name"])')"
-    if [[ "$configured_project" != luciole ]]; then
+    if [[ "$configured_project" != lgl-luciole ]]; then
         just configure "$1"
     fi
     configured_pkg_path="$(just _option "$1" pkg_config_path)"
@@ -51,11 +51,11 @@ _option m name:
 
 [arg("m", pattern="debug|release|asan")]
 build m=mode: (_ensure-configured m)
-    meson compile -C "build-$1" luciole
+    meson compile -C "build-$1" lgl-luciole
 
 [arg("m", pattern="debug|release|asan")]
 run m=mode: (build m)
-    ./build-$1/luciole
+    ./build-$1/lgl-luciole
 
 [arg("m", pattern="debug|release|asan")]
 test m=mode *args: (_ensure-configured m)
@@ -66,8 +66,8 @@ test m=mode *args: (_ensure-configured m)
 install m:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ ! -x "build-$1/luciole" ]]; then
-        echo "error: build-$1/luciole is missing; build it before installing" >&2
+    if [[ ! -x "build-$1/lgl-luciole" ]]; then
+        echo "error: build-$1/lgl-luciole is missing; build it before installing" >&2
         exit 1
     fi
     meson install --no-rebuild -C "build-$1"
@@ -126,7 +126,7 @@ _files kind:
                     continue
                 if path.suffix in EXTENSIONS[kind] or (
                     kind == "text"
-                    and name in ("justfile", "VERSION", "LICENSE", ".clang-format", ".clang-tidy", "_luciole")
+                    and name in ("justfile", "VERSION", "LICENSE", ".clang-format", ".clang-tidy", "_lgl-luciole")
                 ):
                     yield path
 
@@ -165,7 +165,7 @@ format-nix-check:
 
 [arg("m", pattern="debug|release|asan")]
 _clang_tidy m=mode: (_ensure-configured m)
-    meson compile -C "build-$1" luciole
+    meson compile -C "build-$1" lgl-luciole
     run-clang-tidy -quiet -p "build-$1" -j "$(nproc)" -warnings-as-errors='*' -header-filter="$(realpath .)/src/.*|^\.\./src/.*" "$(realpath .)/src/.*"
 
 [arg("m", pattern="debug|release|asan")]
@@ -253,7 +253,7 @@ test-workflows:
 
 [arg("m", pattern="debug|release|asan")]
 fix m=mode: (_ensure-configured m)
-    meson compile -C "build-$1" luciole
+    meson compile -C "build-$1" lgl-luciole
     run-clang-tidy -quiet -p "build-$1" -j "$(nproc)" -fix -header-filter='(\.\./)?src/.*' "$(realpath src)/.*"
     just format-code
 

@@ -36,7 +36,7 @@ in
 
   config = lib.mkIf cfg.enable {
     home.packages = lib.optional (cfg.package != null) cfg.package;
-    xdg.configFile."luciole/config.toml" = lib.mkIf (cfg.settings != { }) {
+    xdg.configFile."lgl-luciole/config.toml" = lib.mkIf (cfg.settings != { }) {
       source = import ./config_file.nix {
         inherit pkgs;
         inherit (cfg) settings package checkConfig;
