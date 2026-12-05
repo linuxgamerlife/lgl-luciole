@@ -141,7 +141,8 @@ private:
   luciole::TerminalStartGate m_startGate;
   luciole::TerminalEarlyInput m_earlyInput;
   TimerManager::TimerId m_startTimer = 0;
-  std::optional<std::string> m_startCwd;
+  std::string m_startCwd;
+  bool m_startCwdSet = false;
   bool m_startingLine = false;
   bool m_terminalMenuOpen = false;
   TimerManager::TimerId m_directoryTimer = 0;

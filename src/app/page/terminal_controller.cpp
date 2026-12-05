@@ -591,7 +591,12 @@ void TerminalController::open(bool focus) {
 
 void TerminalController::scheduleStart(std::optional<std::string> cwd) {
   cancelPendingStart();
-  m_startCwd = std::move(cwd);
+  m_startCwd.clear();
+  m_startCwdSet = false;
+  if (cwd) {
+    m_startCwd = *cwd;
+    m_startCwdSet = true;
+  }
   m_startGate.request();
   m_startTimer = TimerManager::instance().start(
       0, std::chrono::milliseconds(0), [this] { startPendingSession(); }, false
@@ -604,7 +609,8 @@ void TerminalController::cancelPendingStart() {
     m_startTimer = 0;
   }
   m_startGate.cancel();
-  m_startCwd.reset();
+  m_startCwd.clear();
+  m_startCwdSet = false;
 }
 
 void TerminalController::startPendingSession() {
@@ -612,9 +618,11 @@ void TerminalController::startPendingSession() {
   if (!m_open || !m_startGate.take()) {
     return;
   }
-  std::optional<std::string> cwd = std::move(m_startCwd);
-  m_startCwd.reset();
-  restartSession(std::move(cwd), true);
+  const std::optional<std::string> cwd =
+      m_startCwdSet ? std::optional<std::string>(m_startCwd) : std::nullopt;
+  m_startCwd.clear();
+  m_startCwdSet = false;
+  restartSession(cwd, true);
 }
 
 void TerminalController::restartSession(std::optional<std::string> cwd, bool showStarting) {
