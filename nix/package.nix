@@ -12,6 +12,7 @@
   wayland-protocols,
   libglvnd,
   libxkbcommon,
+  libvterm-neovim,
   freetype,
   fontconfig,
   cairo,
@@ -151,6 +152,7 @@ stdenv.mkDerivation (finalAttrs: {
     wayland-protocols
     libglvnd
     libxkbcommon
+    libvterm-neovim
     freetype
     fontconfig
     cairo
