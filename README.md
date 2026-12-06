@@ -83,6 +83,59 @@ lgl-luciole
 lgl-luciole ~/Downloads
 ```
 
+### Nix
+
+This repository is a flake for `x86_64-linux` and `aarch64-linux`. Enable the `nix-command` and `flakes` experimental features before using the commands below.
+
+#### Add to your profile
+
+Install the package into your user profile:
+
+```sh
+nix profile add github:linuxgamerlife/lgl-luciole
+```
+
+Upgrade or remove it later with:
+
+```sh
+nix profile upgrade lgl-luciole
+nix profile remove lgl-luciole
+```
+
+#### Use as a flake input
+
+Add the flake to your own `flake.nix`:
+
+```nix
+{
+  inputs.lgl-luciole.url = "github:linuxgamerlife/lgl-luciole";
+}
+```
+
+Then install the package from the input, for example in a NixOS or Home Manager configuration:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  environment.systemPackages = [
+    inputs.lgl-luciole.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+}
+```
+
+The flake also exposes `nixosModules.default`, `homeModules.default` and `hjemModules.default`. The NixOS module installs the package with `programs.luciole.enable = true;`:
+
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.lgl-luciole.nixosModules.default ];
+
+  programs.luciole.enable = true;
+}
+```
+
+On NixOS, enable `services.gvfs.enable = true;` for Trash and remote folders. See the [installation guide](docs/user/installation.md#nixos) for the Home Manager and hjem modules, GVfs setup and binary cache details. The guide's Nix examples use the upstream `github:noctalia-dev/luciole` URL; substitute `github:linuxgamerlife/lgl-luciole` when following them.
+
 ## Configuration
 
 Open Settings with Ctrl+, or from the main menu; changes apply immediately. For manual configuration, use `~/.config/lgl-luciole/config.toml`. The [configuration guide](docs/user/configuration.md) covers every preference.
