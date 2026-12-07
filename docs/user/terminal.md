@@ -1,6 +1,6 @@
 # Terminal panel
 
-Press `F4` to open the terminal panel and press it again to close. The panel starts in the active pane's folder, in either pane of a split view. Drag the handle above the panel to resize it; Luciole remembers the height.
+Press `F4` to open the terminal panel when it is closed. While the panel has focus, `F4` closes it; from anywhere else, `F4` focuses the open panel. The panel starts in the active pane's folder, in either pane of a split view. Drag the handle above the panel to resize it; Luciole remembers the height.
 
 **Settings → General → Terminal** controls the panel. **Terminal Shell** selects Automatic, Bash, Zsh or Fish; Automatic follows `$SHELL`. **Keep Folder in Sync** changes the shell's folder when you browse and the browser's folder when you `cd` in the shell.
 
