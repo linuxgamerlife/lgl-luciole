@@ -114,6 +114,63 @@ namespace {
       return 0U;
     }
   }
+
+  std::string modifiedCsi(char command, std::uint32_t mods) { return "\x1B[1;" + std::to_string(mods) + command; }
+
+  std::string modifiedTilde(std::uint32_t number, std::uint32_t mods) {
+    return "\x1B[" + std::to_string(number) + ";" + std::to_string(mods) + "~";
+  }
+
+  std::string modifiedSpecialKey(std::uint32_t sym, std::uint32_t mods) {
+    switch (sym) {
+    case XKB_KEY_Up:
+      return modifiedCsi('A', mods);
+    case XKB_KEY_Down:
+      return modifiedCsi('B', mods);
+    case XKB_KEY_Right:
+      return modifiedCsi('C', mods);
+    case XKB_KEY_Left:
+      return modifiedCsi('D', mods);
+    case XKB_KEY_Home:
+      return modifiedCsi('H', mods);
+    case XKB_KEY_End:
+      return modifiedCsi('F', mods);
+    case XKB_KEY_Insert:
+      return modifiedTilde(2, mods);
+    case XKB_KEY_Delete:
+      return modifiedTilde(3, mods);
+    case XKB_KEY_Prior:
+      return modifiedTilde(5, mods);
+    case XKB_KEY_Next:
+      return modifiedTilde(6, mods);
+    case XKB_KEY_F1:
+      return modifiedCsi('P', mods);
+    case XKB_KEY_F2:
+      return modifiedCsi('Q', mods);
+    case XKB_KEY_F3:
+      return modifiedCsi('R', mods);
+    case XKB_KEY_F4:
+      return modifiedCsi('S', mods);
+    case XKB_KEY_F5:
+      return modifiedTilde(15, mods);
+    case XKB_KEY_F6:
+      return modifiedTilde(17, mods);
+    case XKB_KEY_F7:
+      return modifiedTilde(18, mods);
+    case XKB_KEY_F8:
+      return modifiedTilde(19, mods);
+    case XKB_KEY_F9:
+      return modifiedTilde(20, mods);
+    case XKB_KEY_F10:
+      return modifiedTilde(21, mods);
+    case XKB_KEY_F11:
+      return modifiedTilde(23, mods);
+    case XKB_KEY_F12:
+      return modifiedTilde(24, mods);
+    default:
+      return {};
+    }
+  }
 } // namespace
 
 std::string luciole::terminal_keys::encode(const KeyboardEvent& event, const KeyboardProtocol& protocol) {
@@ -123,13 +180,53 @@ std::string luciole::terminal_keys::encode(const KeyboardEvent& event, const Key
   const bool alt = (event.modifiers & KeyMod::Alt) != 0;
   const bool ctrl = (event.modifiers & KeyMod::Ctrl) != 0;
   const bool shift = (event.modifiers & KeyMod::Shift) != 0;
-  if ((event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter) && (alt || ctrl || shift)) {
-    const std::uint32_t mods = 1U + (shift ? 1U : 0U) + (alt ? 2U : 0U) + (ctrl ? 4U : 0U);
+  const bool modified = alt || ctrl || shift;
+  const std::uint32_t mods = 1U + (shift ? 1U : 0U) + (alt ? 2U : 0U) + (ctrl ? 4U : 0U);
+  if ((event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter) && modified) {
     if ((protocol.kittyFlags & (1 | 8)) != 0) {
       return "\x1b[13;" + std::to_string(mods) + "u";
     }
     if (protocol.modifyOtherKeys >= 1) {
       return "\x1b[27;" + std::to_string(mods) + ";13~";
+    }
+  }
+  if (event.sym == XKB_KEY_Tab || event.sym == XKB_KEY_ISO_Left_Tab) {
+    if (shift || event.sym == XKB_KEY_ISO_Left_Tab) {
+      return "\x1B[Z";
+    }
+    if (ctrl || alt) {
+      if ((protocol.kittyFlags & (1 | 8)) != 0) {
+        return "\x1B[9;" + std::to_string(mods) + "u";
+      }
+      if (protocol.modifyOtherKeys == 2) {
+        return "\x1B[27;" + std::to_string(mods) + ";9~";
+      }
+      if (alt) {
+        return "\x1B\t";
+      }
+    }
+    return "\t";
+  }
+  if (event.sym == XKB_KEY_BackSpace) {
+    if (!modified) {
+      return "\x7F";
+    }
+    if ((protocol.kittyFlags & (1 | 8)) != 0) {
+      return "\x1B[127;" + std::to_string(mods) + "u";
+    }
+    if (protocol.modifyOtherKeys == 2) {
+      return "\x1B[27;" + std::to_string(mods) + ";127~";
+    }
+    if (alt) {
+      std::string out = "\x1B";
+      out.push_back(ctrl ? '\x08' : '\x7F');
+      return out;
+    }
+    return ctrl ? "\x08" : "\x7F";
+  }
+  if (modified) {
+    if (const std::string special = modifiedSpecialKey(event.sym, mods); !special.empty()) {
+      return special;
     }
   }
   std::string out;

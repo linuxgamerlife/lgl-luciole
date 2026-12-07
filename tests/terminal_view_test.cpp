@@ -349,6 +349,33 @@ namespace {
     TEST_CHECK(output == "\x1b[27;2;13~");
   }
 
+  void shiftHomeAndEndReachTerminal() {
+    TerminalView view;
+    view.setSize(400, 400);
+    std::string output;
+    view.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+    for (int line = 0; line < 60; ++line) {
+      view.feed("line\n");
+    }
+
+    view.scrollBy(10);
+    view.dispatchKey(XKB_KEY_Home, 0, KeyMod::Shift, true);
+    TEST_CHECK(output == "\x1B[1;2H");
+    TEST_CHECK(view.scrollOffset() == 0);
+
+    output.clear();
+    view.scrollBy(10);
+    view.dispatchKey(XKB_KEY_End, 0, KeyMod::Shift, true);
+    TEST_CHECK(output == "\x1B[1;2F");
+    TEST_CHECK(view.scrollOffset() == 0);
+
+    output.clear();
+    view.scrollBy(10);
+    view.dispatchKey(XKB_KEY_Prior, 0, KeyMod::Shift, true);
+    TEST_CHECK(output.empty());
+    TEST_CHECK(view.scrollOffset() != 0);
+  }
+
   void modeChangeDropsForwardedRelease() {
     TerminalView view;
     view.setSize(400, 400);
@@ -383,6 +410,7 @@ int main() {
   focusReports();
   altScreenResetsScroll();
   modifiedEnterFollowsKeyboardProtocol();
+  shiftHomeAndEndReachTerminal();
   modeChangeDropsForwardedRelease();
   return 0;
 }

@@ -63,6 +63,54 @@ namespace {
     TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_F12)) == "\x1B[24~");
   }
 
+  void testModifiedSpecialKeys() {
+    struct Case {
+      std::uint32_t sym;
+      std::uint32_t modifiers;
+      const char* expected;
+    };
+    const Case cases[] = {
+        {XKB_KEY_Left, KeyMod::Ctrl, "\x1B[1;5D"},
+        {XKB_KEY_Up, KeyMod::Shift, "\x1B[1;2A"},
+        {XKB_KEY_Right, KeyMod::Alt, "\x1B[1;3C"},
+        {XKB_KEY_Home, KeyMod::Ctrl | KeyMod::Shift, "\x1B[1;6H"},
+        {XKB_KEY_End, KeyMod::Alt | KeyMod::Shift, "\x1B[1;4F"},
+        {XKB_KEY_Delete, KeyMod::Ctrl, "\x1B[3;5~"},
+        {XKB_KEY_Insert, KeyMod::Shift, "\x1B[2;2~"},
+        {XKB_KEY_Prior, KeyMod::Ctrl, "\x1B[5;5~"},
+        {XKB_KEY_Next, KeyMod::Alt, "\x1B[6;3~"},
+        {XKB_KEY_F1, KeyMod::Shift, "\x1B[1;2P"},
+        {XKB_KEY_F5, KeyMod::Ctrl, "\x1B[15;5~"},
+        {XKB_KEY_F12, KeyMod::Alt, "\x1B[24;3~"},
+    };
+    for (const Case& item : cases) {
+      TEST_CHECK(luciole::terminal_keys::encode(key(item.sym, 0, item.modifiers)) == item.expected);
+    }
+  }
+
+  void testModifiedTabAndBackspace() {
+    using luciole::terminal_keys::KeyboardProtocol;
+    const KeyboardProtocol kitty{.kittyFlags = 5};
+    const KeyboardProtocol otherKeys{.modifyOtherKeys = 2};
+    const auto encode = [](std::uint32_t sym, std::uint32_t modifiers, const KeyboardProtocol& protocol = {}) {
+      return luciole::terminal_keys::encode(key(sym, 0, modifiers), protocol);
+    };
+
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Ctrl) == std::string("\x08", 1));
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Alt) == "\x1B\x7F");
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Shift) == "\x7F");
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Ctrl | KeyMod::Shift) == std::string("\x08", 1));
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Ctrl, kitty) == "\x1B[127;5u");
+    TEST_CHECK(encode(XKB_KEY_BackSpace, KeyMod::Ctrl, otherKeys) == "\x1B[27;5;127~");
+
+    TEST_CHECK(encode(XKB_KEY_Tab, KeyMod::Ctrl) == "\t");
+    TEST_CHECK(encode(XKB_KEY_Tab, KeyMod::Alt) == "\x1B\t");
+    TEST_CHECK(encode(XKB_KEY_Tab, KeyMod::Ctrl, kitty) == "\x1B[9;5u");
+    TEST_CHECK(encode(XKB_KEY_Tab, KeyMod::Ctrl, otherKeys) == "\x1B[27;5;9~");
+    TEST_CHECK(encode(XKB_KEY_Tab, KeyMod::Shift) == "\x1B[Z");
+    TEST_CHECK(encode(XKB_KEY_ISO_Left_Tab, KeyMod::Shift) == "\x1B[Z");
+  }
+
   void testIgnored() {
     KeyboardEvent released = key(XKB_KEY_a, 'a');
     released.pressed = false;
@@ -146,6 +194,8 @@ int main() {
   testAlt();
   testSpecialKeys();
   testFunctionKeys();
+  testModifiedSpecialKeys();
+  testModifiedTabAndBackspace();
   testIgnored();
   testModifiedEnter();
   testMayLeavePartialLine();

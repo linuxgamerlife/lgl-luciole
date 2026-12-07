@@ -221,14 +221,6 @@ TerminalView::TerminalView(float fontSize)
           scrollBy(-(m_session.rows() - 1));
           return;
         }
-        if (data.sym == XKB_KEY_Home) {
-          setScrollOffset(maxScrollOffset());
-          return;
-        }
-        if (data.sym == XKB_KEY_End) {
-          setScrollOffset(0);
-          return;
-        }
       }
       if (m_scrollOffset != 0) {
         setScrollOffset(0);

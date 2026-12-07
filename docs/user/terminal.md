@@ -12,6 +12,8 @@ Dragging selects text locally, and right-clicking opens a menu with copy, paste 
 
 Plain `Enter` sends Enter. When an application requests the Kitty keyboard protocol or xterm `modifyOtherKeys`, `Shift+Enter`, `Ctrl+Enter` and `Alt+Enter` send modified Enter, so terminal applications such as opencode can insert a newline instead of submitting.
 
+`Shift+PageUp` and `Shift+PageDown` scroll the panel's local scrollback. All other modified navigation and editing keys go to the terminal application, including `Shift+Home`, `Shift+End`, modified arrows and `F1`-`F12`.
+
 `Ctrl+Shift+C` copies the selection and `Ctrl+Shift+V` pastes. A paste that contains a line break or another control character asks for confirmation first. When the application requests bracketed paste, the panel marks pasted text so the application can distinguish it from typing.
 
 ## Colors
@@ -20,4 +22,4 @@ The panel follows Noctalia's built-in Luciole template at `$XDG_CONFIG_HOME/luci
 
 ## Current limits
 
-This release covers modified Enter. Other modified keys, including modified arrows, function keys and `Shift+Tab`, still use legacy encoding.
+This release covers modified navigation, editing and `F1`-`F12` keys. Advanced Kitty features such as key release, key event types and alternate-key reporting remain out of scope.
