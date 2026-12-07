@@ -79,9 +79,14 @@ TerminalView::TerminalView(float fontSize)
   setFocusable(true);
   setRetainsFocusOnPointerRelease(true);
   setClipChildren(true);
-  setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+  setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_MIDDLE, BTN_RIGHT}));
 
   m_paletteConnection = paletteChanged().connect([this] { applyPalette(); });
+  m_session.setOutputCallback([this](std::string_view bytes) {
+    if (m_terminalOutput) {
+      m_terminalOutput(bytes);
+    }
+  });
 
   m_text = static_cast<TextNode*>(addChild(std::make_unique<TextNode>()));
   m_text->setFontFamily("monospace");
@@ -100,11 +105,23 @@ TerminalView::TerminalView(float fontSize)
   applyPalette();
 
   setOnAxisHandler([this](const InputArea::PointerData& data) {
-    if (data.axis != WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    if (data.axis != WL_POINTER_AXIS_VERTICAL_SCROLL
+        && data.axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
       return false;
     }
     const float steps = data.scrollSteps();
     if (steps == 0.0F) {
+      return false;
+    }
+    const bool shift = (liveModifiers() & KeyMod::Shift) != 0;
+    if (m_session.mouseMode() != VTERM_PROP_MOUSE_NONE && !shift) {
+      if (!focused() && m_focusRequest) {
+        m_focusRequest();
+      }
+      forwardWheel(data, steps);
+      return true;
+    }
+    if (data.axis != WL_POINTER_AXIS_VERTICAL_SCROLL) {
       return false;
     }
     if (!focused() && m_focusRequest) {
@@ -118,34 +135,78 @@ TerminalView::TerminalView(float fontSize)
     if (data.pressed && !focused() && m_focusRequest) {
       m_focusRequest();
     }
+    if (!data.pressed) {
+      if (m_gesture == Gesture::Local && m_gestureButton == data.button) {
+        m_draggingSelection = false;
+        cancelPointerGesture();
+        return;
+      }
+      if (m_gesture == Gesture::Forwarded && m_gestureButton == data.button) {
+        forwardMouseButton(data, false);
+        cancelPointerGesture();
+        return;
+      }
+      if (data.button == BTN_LEFT) {
+        m_draggingSelection = false;
+      }
+      return;
+    }
+    const bool tracking = m_session.mouseMode() != VTERM_PROP_MOUSE_NONE;
+    const bool shift = (liveModifiers() & KeyMod::Shift) != 0;
+
+    if (tracking) {
+      if (data.button == BTN_LEFT && shift) {
+        beginSelection(data);
+        m_gesture = Gesture::Local;
+        m_gestureButton = data.button;
+        return;
+      }
+      if (data.button == BTN_RIGHT && !shift) {
+        if (m_contextMenu) {
+          m_contextMenu(data.sceneX, data.sceneY);
+        }
+        return;
+      }
+      if (data.button == BTN_LEFT || data.button == BTN_MIDDLE || data.button == BTN_RIGHT) {
+        if (m_gesture != Gesture::None) {
+          return;
+        }
+        forwardMouseButton(data, true);
+        m_gesture = Gesture::Forwarded;
+        m_gestureButton = data.button;
+        return;
+      }
+      return;
+    }
+
     if (data.button == BTN_RIGHT) {
-      if (data.pressed && m_contextMenu) {
+      if (m_contextMenu) {
         m_contextMenu(data.sceneX, data.sceneY);
       }
       return;
     }
-    if (data.button != BTN_LEFT) {
-      return;
-    }
-    if (data.pressed) {
+    if (data.button == BTN_LEFT) {
       beginSelection(data);
-    } else {
-      m_draggingSelection = false;
     }
   });
 
   setOnMotion([this](const PointerData& data) {
     if (m_draggingSelection) {
       extendSelection(data);
+      return;
+    }
+    if (m_session.mouseMode() != VTERM_PROP_MOUSE_NONE && m_gesture != Gesture::Local) {
+      forwardMouseMove(data);
     }
   });
 
   setOnCancel([this] {
-    m_draggingSelection = false;
-    m_clickCount = 0;
-    m_lastClickTime = 0;
-    m_lastClickCell = {};
+    cancelPointerGesture();
+    resetClickSequence();
   });
+
+  setOnFocusGain([this] { m_session.focusIn(); });
+  setOnFocusLoss([this] { m_session.focusOut(); });
 
   setOnKeyDown([this](const KeyData& data) {
     if (data.pressed && !data.preedit) {
@@ -203,6 +264,12 @@ void TerminalView::setFontSize(float fontSize) {
 
 void TerminalView::setOutputCallback(OutputCallback callback) { m_output = std::move(callback); }
 
+void TerminalView::setTerminalOutputCallback(OutputCallback callback) {
+  m_terminalOutput = std::move(callback);
+}
+
+void TerminalView::setModifiersCallback(ModifiersCallback callback) { m_modifiers = std::move(callback); }
+
 void TerminalView::setSizeCallback(SizeCallback callback) {
   m_sizeChanged = std::move(callback);
   if (m_sizeChanged) {
@@ -218,8 +285,24 @@ void TerminalView::setContextMenuCallback(ContextMenuCallback callback) {
   m_contextMenu = std::move(callback);
 }
 
+void TerminalView::startPaste() { m_session.startPaste(); }
+
+void TerminalView::endPaste() { m_session.endPaste(); }
+
 void TerminalView::feed(std::string_view bytes) {
+  const int previousMouseMode = m_mouseMode;
+  const bool previousAltScreen = m_altScreen;
   m_session.feed(bytes);
+  m_mouseMode = m_session.mouseMode();
+  m_altScreen = m_session.altScreen();
+  if (m_mouseMode != previousMouseMode) {
+    cancelPointerGesture();
+    resetClickSequence();
+  }
+  if ((m_mouseMode != VTERM_PROP_MOUSE_NONE && previousMouseMode == VTERM_PROP_MOUSE_NONE)
+      || (m_altScreen && !previousAltScreen)) {
+    setScrollOffset(0);
+  }
   const std::uint64_t generation = m_session.scrollbackGeneration();
   const std::uint64_t evicted = generation - m_lastScrollbackGeneration;
   m_lastScrollbackGeneration = generation;
@@ -249,7 +332,10 @@ void TerminalView::clear() {
   m_lastScrollback = m_session.scrollbackCount();
   m_lastScrollbackGeneration = m_session.scrollbackGeneration();
   m_selection.reset();
-  m_draggingSelection = false;
+  cancelPointerGesture();
+  resetClickSequence();
+  m_mouseMode = m_session.mouseMode();
+  m_altScreen = m_session.altScreen();
   markLayoutDirty();
 }
 
@@ -272,6 +358,19 @@ std::optional<TerminalView::CellPosition> TerminalView::cellAtPointer(float loca
       m_scrollOffset, m_session.scrollbackCount()
   );
   return CellPosition{.line = mapped.line, .column = mapped.column};
+}
+
+bool TerminalView::liveCellAtPointer(float localX, float localY, int& row, int& column) const {
+  if (m_cellWidth <= 0.0F || m_lineHeight <= 0.0F) {
+    return false;
+  }
+  const auto mapped = luciole::terminalCellAtPoint(
+      localX, localY, kTextPadding, m_cellWidth, m_lineHeight, m_session.columns(), m_session.rows(),
+      m_scrollOffset, m_session.scrollbackCount()
+  );
+  row = std::clamp(mapped.line - m_session.scrollbackCount(), 0, std::max(1, m_session.rows()) - 1);
+  column = std::clamp(mapped.column, 0, std::max(1, m_session.columns()) - 1);
+  return true;
 }
 
 luciole::TerminalSession::Cell TerminalView::cellAtVirtual(int line, int column) const {
@@ -365,6 +464,92 @@ void TerminalView::extendSelection(const PointerData& data) {
     m_selection->cursor = *cell;
     markLayoutDirty();
   }
+}
+
+std::uint32_t TerminalView::liveModifiers() const { return m_modifiers ? m_modifiers() : 0; }
+
+VTermModifier TerminalView::vtermModifiers() const {
+  const std::uint32_t modifiers = liveModifiers();
+  int result = VTERM_MOD_NONE;
+  if ((modifiers & KeyMod::Shift) != 0) {
+    result |= VTERM_MOD_SHIFT;
+  }
+  if ((modifiers & KeyMod::Alt) != 0) {
+    result |= VTERM_MOD_ALT;
+  }
+  if ((modifiers & KeyMod::Ctrl) != 0) {
+    result |= VTERM_MOD_CTRL;
+  }
+  return static_cast<VTermModifier>(result);
+}
+
+void TerminalView::forwardMouseMove(const PointerData& data) {
+  if (m_scrollOffset != 0) {
+    setScrollOffset(0);
+  }
+  int row = 0;
+  int column = 0;
+  if (!liveCellAtPointer(data.localX, data.localY, row, column)) {
+    return;
+  }
+  m_session.mouseMove(row, column, vtermModifiers());
+}
+
+void TerminalView::forwardMouseButton(const PointerData& data, bool pressed) {
+  if (m_scrollOffset != 0) {
+    setScrollOffset(0);
+  }
+  int number = 0;
+  if (data.button == BTN_LEFT) {
+    number = 1;
+  } else if (data.button == BTN_MIDDLE) {
+    number = 2;
+  } else if (data.button == BTN_RIGHT) {
+    number = 3;
+  }
+  int row = 0;
+  int column = 0;
+  if (number == 0 || !liveCellAtPointer(data.localX, data.localY, row, column)) {
+    return;
+  }
+  const VTermModifier modifiers = vtermModifiers();
+  m_session.mouseMove(row, column, modifiers);
+  m_session.mouseButton(number, pressed, modifiers);
+}
+
+void TerminalView::forwardWheel(const PointerData& data, float steps) {
+  if (m_scrollOffset != 0) {
+    setScrollOffset(0);
+  }
+  int row = 0;
+  int column = 0;
+  if (!liveCellAtPointer(data.localX, data.localY, row, column)) {
+    return;
+  }
+  const VTermModifier modifiers = vtermModifiers();
+  m_session.mouseMove(row, column, modifiers);
+  int button = 0;
+  if (data.axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    button = steps < 0.0F ? 4 : 5;
+  } else {
+    button = steps < 0.0F ? 6 : 7;
+  }
+  const int count = std::max(1, static_cast<int>(std::lround(std::abs(steps))));
+  for (int index = 0; index < count; ++index) {
+    m_session.mouseButton(button, true, modifiers);
+  }
+}
+
+void TerminalView::cancelPointerGesture() {
+  m_gesture = Gesture::None;
+  m_gestureButton = 0;
+  m_draggingSelection = false;
+}
+
+void TerminalView::resetClickSequence() {
+  m_clickCount = 0;
+  m_lastClickTime = 0;
+  m_lastClickCell = {};
 }
 
 void TerminalView::selectWord(CellPosition cell) {

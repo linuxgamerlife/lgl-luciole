@@ -1,6 +1,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "test_check.h"
+#include "core/input/key_modifiers.h"
 #include "ui/style.h"
 #include "ui/terminal_menu.h"
 #include "ui/terminal_view.h"
@@ -8,6 +9,7 @@
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <wayland-client-protocol.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -134,6 +136,217 @@ namespace {
     view.dispatchMotion(cellX(view, 2), cellY(view, 1));
     TEST_CHECK(view.selectionText() == before);
   }
+
+  void mouseModeForwardsButtons() {
+    TerminalView view;
+    view.setSize(400, 400);
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    TEST_CHECK(view.mouseMode() != VTERM_PROP_MOUSE_NONE);
+    const float x = cellX(view, 3);
+    const float y = cellY(view, 2);
+    view.dispatchPress(x, y, BTN_LEFT, true);
+    view.dispatchPress(x, y, BTN_LEFT, false);
+    view.dispatchPress(x, y, BTN_MIDDLE, true);
+    view.dispatchPress(x, y, BTN_MIDDLE, false);
+    TEST_CHECK(generated == "\x1b[<0;4;3M\x1b[<0;4;3m\x1b[<1;4;3M\x1b[<1;4;3m");
+    TEST_CHECK(!view.hasSelection());
+  }
+
+  void shiftMouseModeSelectsLocally() {
+    TerminalView view;
+    view.setSize(400, 400);
+    view.setModifiersCallback([] { return KeyMod::Shift; });
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    view.feed("ab   \r\ncd   \r\n");
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    view.dispatchPress(cellX(view, 0), cellY(view, 0), BTN_LEFT, true);
+    view.dispatchMotion(cellX(view, 1), cellY(view, 1));
+    view.dispatchPress(cellX(view, 1), cellY(view, 1), BTN_LEFT, false);
+    TEST_CHECK(generated.empty());
+    TEST_CHECK(view.hasSelection());
+    TEST_CHECK(view.selectionText() == "ab\ncd");
+  }
+
+  void gestureFollowsItsOwnerAcrossModifierChange() {
+    bool shift = true;
+    TerminalView local;
+    local.setSize(400, 400);
+    local.setModifiersCallback([&shift] { return shift ? KeyMod::Shift : 0U; });
+    std::string localGenerated;
+    local.setTerminalOutputCallback([&localGenerated](std::string_view bytes) { localGenerated.append(bytes); });
+    local.feed("ab   \r\ncd   \r\n");
+    local.feed("\x1b[?1000h\x1b[?1006h");
+    local.dispatchPress(cellX(local, 0), cellY(local, 0), BTN_LEFT, true);
+    local.dispatchMotion(cellX(local, 1), cellY(local, 1));
+    shift = false;
+    local.dispatchPress(cellX(local, 1), cellY(local, 1), BTN_LEFT, false);
+    TEST_CHECK(localGenerated.empty());
+    TEST_CHECK(local.selectionText() == "ab\ncd");
+
+    shift = false;
+    TerminalView forwarded;
+    forwarded.setSize(400, 400);
+    forwarded.setModifiersCallback([&shift] { return shift ? KeyMod::Shift : 0U; });
+    std::string forwardedGenerated;
+    forwarded.setTerminalOutputCallback(
+        [&forwardedGenerated](std::string_view bytes) { forwardedGenerated.append(bytes); }
+    );
+    forwarded.feed("\x1b[?1000h\x1b[?1006h");
+    const float x = cellX(forwarded, 3);
+    const float y = cellY(forwarded, 2);
+    forwarded.dispatchPress(x, y, BTN_LEFT, true);
+    shift = true;
+    forwarded.dispatchPress(x, y, BTN_LEFT, false);
+    TEST_CHECK(forwardedGenerated == "\x1b[<0;4;3M\x1b[<4;4;3m");
+    TEST_CHECK(!forwarded.hasSelection());
+  }
+
+  void mouseModeMenuAndShiftRight() {
+    TerminalView view;
+    view.setSize(400, 400);
+    int menus = 0;
+    view.setContextMenuCallback([&menus](float, float) { ++menus; });
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    const float x = cellX(view, 3);
+    const float y = cellY(view, 2);
+    view.dispatchPress(x, y, BTN_RIGHT, true);
+    view.dispatchPress(x, y, BTN_RIGHT, false);
+    TEST_CHECK(menus == 1);
+    TEST_CHECK(generated.empty());
+    view.setModifiersCallback([] { return KeyMod::Shift; });
+    view.dispatchPress(x, y, BTN_RIGHT, true);
+    view.dispatchPress(x, y, BTN_RIGHT, false);
+    TEST_CHECK(menus == 1);
+    TEST_CHECK(generated == "\x1b[<6;4;3M\x1b[<6;4;3m");
+  }
+
+  void wheelRouting() {
+    TerminalView local;
+    local.setSize(400, 400);
+    std::string localGenerated;
+    local.setTerminalOutputCallback([&localGenerated](std::string_view bytes) { localGenerated.append(bytes); });
+    for (int line = 0; line < 60; ++line) {
+      local.feed("line\n");
+    }
+    const bool localConsumed = local.dispatchAxis(
+        cellX(local, 3), cellY(local, 2), WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL, -1.0,
+        -1, -120, -1.0F, 1
+    );
+    TEST_CHECK(localConsumed);
+    TEST_CHECK(local.scrollOffset() == 3);
+    TEST_CHECK(localGenerated.empty());
+
+    TerminalView forwarded;
+    forwarded.setSize(400, 400);
+    std::string forwardedGenerated;
+    forwarded.setTerminalOutputCallback(
+        [&forwardedGenerated](std::string_view bytes) { forwardedGenerated.append(bytes); }
+    );
+    for (int line = 0; line < 60; ++line) {
+      forwarded.feed("line\n");
+    }
+    forwarded.feed("\x1b[?1000h\x1b[?1006h");
+    forwarded.scrollBy(10);
+    TEST_CHECK(forwarded.scrollOffset() == 10);
+    const bool forwardedConsumed = forwarded.dispatchAxis(
+        cellX(forwarded, 3), cellY(forwarded, 2), WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL,
+        -1.0, -1, -120, -1.0F, 1
+    );
+    TEST_CHECK(forwardedConsumed);
+    TEST_CHECK(forwarded.scrollOffset() == 0);
+    TEST_CHECK(forwardedGenerated == "\x1b[<64;4;3M");
+  }
+
+  void forwardedPressResetsScrollback() {
+    TerminalView view;
+    view.setSize(400, 400);
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    for (int line = 0; line < 60; ++line) {
+      view.feed("line\n");
+    }
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    view.scrollBy(10);
+    TEST_CHECK(view.scrollOffset() == 10);
+    const float x = cellX(view, 3);
+    const float y = cellY(view, 2);
+    view.dispatchPress(x, y, BTN_LEFT, true);
+    TEST_CHECK(view.scrollOffset() == 0);
+    view.dispatchPress(x, y, BTN_LEFT, false);
+    TEST_CHECK(generated == "\x1b[<0;4;3M\x1b[<0;4;3m");
+  }
+
+  void shiftWheelScrollsLocallyInMouseMode() {
+    TerminalView view;
+    view.setSize(400, 400);
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    for (int line = 0; line < 60; ++line) {
+      view.feed("line\n");
+    }
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    view.setModifiersCallback([] { return KeyMod::Shift; });
+    const bool consumed = view.dispatchAxis(
+        cellX(view, 3), cellY(view, 2), WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL, -1.0,
+        -1, -120, -1.0F, 1
+    );
+    TEST_CHECK(consumed);
+    TEST_CHECK(view.scrollOffset() == 3);
+    TEST_CHECK(generated.empty());
+  }
+
+  void focusReports() {
+    TerminalView view;
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    view.feed("\x1b[?1004h");
+    view.dispatchFocusGain();
+    TEST_CHECK(generated == "\x1b[I");
+    view.dispatchFocusLoss();
+    TEST_CHECK(generated == "\x1b[I\x1b[O");
+
+    TerminalView plain;
+    std::string plainGenerated;
+    plain.setTerminalOutputCallback([&plainGenerated](std::string_view bytes) { plainGenerated.append(bytes); });
+    plain.dispatchFocusGain();
+    plain.dispatchFocusLoss();
+    TEST_CHECK(plainGenerated.empty());
+  }
+
+  void altScreenResetsScroll() {
+    TerminalView view;
+    view.setSize(400, 400);
+    for (int line = 0; line < 60; ++line) {
+      view.feed("line\n");
+    }
+    view.scrollBy(10);
+    TEST_CHECK(view.scrollOffset() == 10);
+    view.feed("\x1b[?1049h");
+    TEST_CHECK(view.altScreen());
+    TEST_CHECK(view.scrollOffset() == 0);
+    view.feed("\x1b[?1049l");
+    TEST_CHECK(!view.altScreen());
+  }
+
+  void modeChangeDropsForwardedRelease() {
+    TerminalView view;
+    view.setSize(400, 400);
+    std::string generated;
+    view.setTerminalOutputCallback([&generated](std::string_view bytes) { generated.append(bytes); });
+    view.feed("\x1b[?1000h\x1b[?1006h");
+    const float x = cellX(view, 3);
+    const float y = cellY(view, 2);
+    view.dispatchPress(x, y, BTN_LEFT, true);
+    generated.clear();
+    view.feed("\x1b[?1000l");
+    view.dispatchPress(x, y, BTN_LEFT, false);
+    TEST_CHECK(generated.empty());
+  }
 } // namespace
 
 int main() {
@@ -144,5 +357,15 @@ int main() {
   menuEntries();
   scrollbackEvictionSelection();
   cancelStopsDrag();
+  mouseModeForwardsButtons();
+  shiftMouseModeSelectsLocally();
+  gestureFollowsItsOwnerAcrossModifierChange();
+  mouseModeMenuAndShiftRight();
+  wheelRouting();
+  forwardedPressResetsScrollback();
+  shiftWheelScrollsLocallyInMouseMode();
+  focusReports();
+  altScreenResetsScroll();
+  modeChangeDropsForwardedRelease();
   return 0;
 }

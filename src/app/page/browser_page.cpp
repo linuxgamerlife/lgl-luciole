@@ -2111,6 +2111,8 @@ float BrowserPage::pointerX() const { return m_pointerX; }
 
 float BrowserPage::pointerY() const { return m_pointerY; }
 
+std::uint32_t BrowserPage::keyboardModifiers() const { return m_connection.keyboardModifiers(); }
+
 Node& BrowserPage::upButton() { return *m_up; }
 
 VirtualGridView* BrowserPage::fileList() { return m_list; }

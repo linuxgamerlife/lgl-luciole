@@ -295,6 +295,7 @@ private:
   void requestSync() override;
   float pointerX() const override;
   float pointerY() const override;
+  std::uint32_t keyboardModifiers() const override;
   VirtualGridView* fileList() override;
   Flex& filePane() override;
   MillerView& millerView() override;

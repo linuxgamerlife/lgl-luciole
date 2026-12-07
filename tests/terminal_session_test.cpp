@@ -3,6 +3,7 @@
 #include "ui/palette.h"
 
 #include <string>
+#include <string_view>
 
 namespace {
   std::string rowText(const luciole::TerminalSession& session, int row) {
@@ -94,6 +95,76 @@ namespace {
     TEST_CHECK(session.rows() == 4);
     TEST_CHECK(rowText(session, 0) == "abc");
   }
+
+  void testDeviceAttributes() {
+    luciole::TerminalSession session;
+    std::string output;
+    session.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+    session.feed("\x1b[c");
+    TEST_CHECK(output == "\x1b[?1;2c");
+  }
+
+  void testMouseReporting() {
+    luciole::TerminalSession session;
+    std::string output;
+    session.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+    session.feed("\x1b[?1000h\x1b[?1006h");
+    TEST_CHECK(session.mouseMode() == VTERM_PROP_MOUSE_CLICK);
+    session.mouseMove(1, 2);
+    session.mouseButton(1, true);
+    session.mouseButton(1, false);
+    TEST_CHECK(output == "\x1b[<0;3;2M\x1b[<0;3;2m");
+    output.clear();
+    session.mouseButton(4, true);
+    TEST_CHECK(output == "\x1b[<64;3;2M");
+    session.feed("\x1b[?1000l");
+    TEST_CHECK(session.mouseMode() == VTERM_PROP_MOUSE_NONE);
+  }
+
+  void testFocusReporting() {
+    luciole::TerminalSession session;
+    std::string output;
+    session.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+    session.focusIn();
+    TEST_CHECK(output.empty());
+    session.feed("\x1b[?1004h");
+    session.focusIn();
+    session.focusOut();
+    TEST_CHECK(output == "\x1b[I\x1b[O");
+  }
+
+  void testBracketedPaste() {
+    luciole::TerminalSession session;
+    std::string output;
+    session.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+    session.startPaste();
+    session.endPaste();
+    TEST_CHECK(output.empty());
+    session.feed("\x1b[?2004h");
+    session.startPaste();
+    session.endPaste();
+    TEST_CHECK(output == "\x1b[200~\x1b[201~");
+  }
+
+  void testAltScreenTracking() {
+    luciole::TerminalSession session;
+    TEST_CHECK(!session.altScreen());
+    session.feed("\x1b[?1049h");
+    TEST_CHECK(session.altScreen());
+    session.feed("\x1b[?1049l");
+    TEST_CHECK(!session.altScreen());
+  }
+
+  void testResetLeavesAltScreen() {
+    luciole::TerminalSession session;
+    session.feed("\x1b[?1049h");
+    session.feed("ALT");
+    session.reset();
+    TEST_CHECK(!session.altScreen());
+    session.feed("P");
+    session.feed("\x1b[?1049l");
+    TEST_CHECK(rowText(session, 0) == "P");
+  }
 } // namespace
 
 int main() {
@@ -105,5 +176,11 @@ int main() {
   testCursorAddressing();
   testWrapping();
   testResize();
+  testDeviceAttributes();
+  testMouseReporting();
+  testFocusReporting();
+  testBracketedPaste();
+  testAltScreenTracking();
+  testResetLeavesAltScreen();
   return 0;
 }

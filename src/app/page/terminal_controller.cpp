@@ -177,6 +177,8 @@ std::unique_ptr<Flex> TerminalController::build() {
   m_view = view.get();
   m_view->setFlexGrow(1.0F);
   m_view->setOutputCallback([this](std::string_view bytes) { writeKeyInput(bytes); });
+  m_view->setTerminalOutputCallback([this](std::string_view bytes) { writeTerminalOutput(bytes); });
+  m_view->setModifiersCallback([this] { return m_page.keyboardModifiers(); });
   m_view->setSizeCallback([this](int columns, int rows) { pushPtySize(columns, rows); });
   m_view->setFocusRequestCallback([this] {
     if (m_view != nullptr) {
@@ -472,26 +474,42 @@ void TerminalController::writeKeyInput(std::string_view bytes) {
   }
 }
 
+void TerminalController::writeTerminalOutput(std::string_view bytes) {
+  if (bytes.empty() || m_view == nullptr) {
+    return;
+  }
+  const std::size_t accepted = m_pty.write(bytes);
+  if (accepted < bytes.size() && m_pty.fd() >= 0) {
+    m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+  }
+}
+
 void TerminalController::writePaste(std::string_view bytes) {
   if (bytes.empty()) {
     return;
+  }
+  if (m_view != nullptr) {
+    m_view->startPaste();
   }
   if (m_startGate.pending()) {
     if (!m_earlyInput.append(bytes, true, luciole::TerminalPty::kMaximumPendingBytes)) {
       m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
     }
-    return;
-  }
-  const std::size_t accepted = m_pty.write(bytes);
-  if (accepted < bytes.size()) {
-    m_inputPending = true;
-    if (m_pty.fd() >= 0) {
-      m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+  } else {
+    const std::size_t accepted = m_pty.write(bytes);
+    if (accepted < bytes.size()) {
+      m_inputPending = true;
+      if (m_pty.fd() >= 0) {
+        m_page.actionError(i18n::tr("terminal.panel.write-dropped"));
+      }
+    } else {
+      const auto lastBreak = bytes.find_last_of("\r\n");
+      m_inputPending = lastBreak == std::string_view::npos || lastBreak + 1 < bytes.size();
     }
-    return;
   }
-  const auto lastBreak = bytes.find_last_of("\r\n");
-  m_inputPending = lastBreak == std::string_view::npos || lastBreak + 1 < bytes.size();
+  if (m_view != nullptr) {
+    m_view->endPaste();
+  }
 }
 
 void TerminalController::restoreFocus() {

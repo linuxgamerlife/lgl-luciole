@@ -149,6 +149,8 @@ public:
   // Last pointer position on the page surface.
   virtual float pointerX() const = 0;
   virtual float pointerY() const = 0;
+  // Live keyboard modifier bitmask, for mouse reports and Shift overrides.
+  virtual std::uint32_t keyboardModifiers() const = 0;
 
   // File view.
   // The focused file grid; null before the scene is built.

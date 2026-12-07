@@ -54,6 +54,7 @@ luciole::TerminalSession::TerminalSession(int columns, int rows) : m_columns(col
   rebuildColors();
   m_vterm = vterm_new(rows, columns);
   vterm_set_utf8(m_vterm, 1);
+  vterm_output_set_callback(m_vterm, &TerminalSession::onOutput, this);
   m_screen = vterm_obtain_screen(m_vterm);
   vterm_screen_set_callbacks(m_screen, &kCallbacks, this);
   vterm_screen_enable_altscreen(m_screen, 1);
@@ -67,6 +68,31 @@ luciole::TerminalSession::~TerminalSession() { vterm_free(m_vterm); }
 void luciole::TerminalSession::feed(std::string_view bytes) {
   vterm_input_write(m_vterm, bytes.data(), bytes.size());
   vterm_screen_flush_damage(m_screen);
+}
+
+void luciole::TerminalSession::setOutputCallback(OutputCallback callback) { m_output = std::move(callback); }
+
+void luciole::TerminalSession::focusIn() { vterm_state_focus_in(vterm_obtain_state(m_vterm)); }
+
+void luciole::TerminalSession::focusOut() { vterm_state_focus_out(vterm_obtain_state(m_vterm)); }
+
+void luciole::TerminalSession::startPaste() { vterm_keyboard_start_paste(m_vterm); }
+
+void luciole::TerminalSession::endPaste() { vterm_keyboard_end_paste(m_vterm); }
+
+void luciole::TerminalSession::mouseMove(int row, int column, VTermModifier modifiers) {
+  vterm_mouse_move(m_vterm, row, column, modifiers);
+}
+
+void luciole::TerminalSession::mouseButton(int button, bool pressed, VTermModifier modifiers) {
+  vterm_mouse_button(m_vterm, button, pressed, modifiers);
+}
+
+void luciole::TerminalSession::onOutput(const char* bytes, std::size_t length, void* user) {
+  auto& session = *static_cast<TerminalSession*>(user);
+  if (session.m_output && bytes != nullptr && length > 0) {
+    session.m_output(std::string_view(bytes, length));
+  }
 }
 
 void luciole::TerminalSession::resize(int columns, int rows) {
@@ -84,11 +110,15 @@ void luciole::TerminalSession::resize(int columns, int rows) {
 }
 
 void luciole::TerminalSession::reset() {
+  VTermValue altScreen{.boolean = 0};
+  vterm_state_set_termprop(vterm_obtain_state(m_vterm), VTERM_PROP_ALTSCREEN, &altScreen);
   vterm_screen_reset(m_screen, 1);
   vterm_screen_flush_damage(m_screen);
   m_cursorColumn = 0;
   m_cursorRow = 0;
   m_cursorVisible = true;
+  m_mouseMode = VTERM_PROP_MOUSE_NONE;
+  m_altScreen = false;
   markAllDirty();
 }
 
@@ -299,8 +329,16 @@ int luciole::TerminalSession::onMoveCursor(VTermPos pos, VTermPos /*oldPos*/, in
 
 int luciole::TerminalSession::onSetTermProp(VTermProp prop, VTermValue* value, void* user) {
   auto& session = *static_cast<TerminalSession*>(user);
-  if (prop == VTERM_PROP_CURSORVISIBLE && value != nullptr) {
+  if (value == nullptr) {
+    return 1;
+  }
+  if (prop == VTERM_PROP_CURSORVISIBLE) {
     session.m_cursorVisible = value->boolean != 0;
+  } else if (prop == VTERM_PROP_MOUSE) {
+    session.m_mouseMode =
+        std::clamp(value->number, static_cast<int>(VTERM_PROP_MOUSE_NONE), static_cast<int>(VTERM_PROP_MOUSE_MOVE));
+  } else if (prop == VTERM_PROP_ALTSCREEN) {
+    session.m_altScreen = value->boolean != 0;
   }
   return 1;
 }

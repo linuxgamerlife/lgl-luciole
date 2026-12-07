@@ -97,6 +97,7 @@ private:
   void resize(int height, bool persist);
   void pushPtySize(int columns, int rows);
   void writeKeyInput(std::string_view bytes);
+  void writeTerminalOutput(std::string_view bytes);
   void writePaste(std::string_view bytes);
   void restoreFocus();
   void confirmPaste(std::string bytes);
