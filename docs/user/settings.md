@@ -46,7 +46,7 @@ Setting a control back to the value from `config.toml` or the built-in default r
 | --- | --- |
 | Base configuration (yours, optional) | `$XDG_CONFIG_HOME/lgl-luciole/config.toml` |
 | Overrides written by Settings | `$XDG_CONFIG_HOME/lgl-luciole/settings.toml` |
-| Palette from Noctalia (optional) | `$XDG_CONFIG_HOME/lgl-luciole/colors.toml` |
+| Palette from Noctalia (optional, shared with Noctalia's Luciole template) | `$XDG_CONFIG_HOME/luciole/colors.toml` |
 | Pinned folders | `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` |
 | Sidebar layout, last window | `$XDG_STATE_HOME/lgl-luciole/state.toml` |
 | Per-folder view and sort | `$XDG_STATE_HOME/lgl-luciole/folder_views.toml` |

@@ -16,11 +16,11 @@ Automatic uses the palette in `[colors]`. Dark and Light select their own varian
 
 ## Write your own palette
 
-Luciole reads its colors from `$XDG_CONFIG_HOME/lgl-luciole/colors.toml`, normally `~/.config/lgl-luciole/colors.toml`. Create the `lgl-luciole` folder if it does not exist, then save your palette as `colors.toml` inside it. Keep this file separate from `config.toml`, which holds preferences rather than colors. If a theme generator manages your palette file, configure that generator or stop it from overwriting your manual edits.
+Luciole reads its colors from `$XDG_CONFIG_HOME/luciole/colors.toml`, normally `~/.config/luciole/colors.toml`, the shared file written by Noctalia's built-in Luciole template. Create the `luciole` folder if it does not exist, then save your palette as `colors.toml` inside it. Only the palette is shared: `config.toml` and `settings.toml` stay in `$XDG_CONFIG_HOME/lgl-luciole` at this fork's paths. If a theme generator manages your palette file, configure that generator or stop it from overwriting your manual edits.
 
 ### Complete colors.toml example
 
-Copy this complete file to `~/.config/lgl-luciole/colors.toml` and edit the colors you want to change. It includes all 28 supported roles in each table, using Luciole's built-in dark palette for Automatic and Dark, and its built-in light palette for Light.
+Copy this complete file to `~/.config/luciole/colors.toml` and edit the colors you want to change. It includes all 28 supported roles in each table, using Luciole's built-in dark palette for Automatic and Dark, and its built-in light palette for Light.
 
 ```toml
 # Automatic

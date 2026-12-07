@@ -202,7 +202,7 @@ Meson installs static Bash, Zsh and Fish scripts. Packaging does not need to run
 | --- | --- |
 | `$XDG_CONFIG_HOME/lgl-luciole/config.toml` | Optional user/declarative base configuration |
 | `$XDG_CONFIG_HOME/lgl-luciole/settings.toml` | Writable GUI overrides |
-| `$XDG_CONFIG_HOME/lgl-luciole/colors.toml` | Optional palette handoff |
+| `$XDG_CONFIG_HOME/luciole/colors.toml` | Optional palette handoff, shared with Noctalia's Luciole template |
 | `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` | Shared user bookmarks |
 | `$XDG_STATE_HOME/lgl-luciole/state.toml` | Private application state |
 | `$XDG_CACHE_HOME/thumbnails/` | Shared regenerable thumbnail cache |

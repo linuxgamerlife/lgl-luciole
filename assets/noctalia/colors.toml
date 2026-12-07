@@ -1,12 +1,16 @@
 # Luciole colors, rendered by a Noctalia template.
 #
-# Add to ~/.config/noctalia/config.toml:
+# Noctalia's built-in Luciole template writes $XDG_CONFIG_HOME/luciole/colors.toml, and lgl-luciole follows that
+# shared file. Enable the template in Noctalia's theme settings to theme lgl-luciole.
+#
+# On Noctalia versions without the built-in template, use this fork template as a fallback. Add to
+# ~/.config/noctalia/config.toml:
 #
 #   [theme.templates.user.luciole]
 #   input_path  = "/usr/share/lgl-luciole/templates/colors.toml"   # <prefix>/share/... for local builds
-#   output_path = "$XDG_CONFIG_HOME/lgl-luciole/colors.toml"
+#   output_path = "$XDG_CONFIG_HOME/luciole/colors.toml"           # same shared path as the built-in template
 #
-# Luciole reloads the rendered file as soon as it is written.
+# lgl-luciole reloads the rendered file as soon as it is written.
 
 [colors]
 primary = "{{ colors.primary.default.hex }}"

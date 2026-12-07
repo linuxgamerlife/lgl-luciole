@@ -5,8 +5,8 @@
 #
 # Runs the binary inside a nested Umbriel session with a throwaway home, config
 # and D-Bus session, so nothing of the user's desktop or settings is touched.
-# Shots use the Ayu dark palette (tools/screenshots/ayu-dark.json), rendered into
-# lgl-luciole colors.toml by `noctalia theme`, so they stand out from the docs site's
+# Shots use the Ayu dark palette (tools/screenshots/ayu-dark.json), rendered into the
+# shared luciole/colors.toml by `noctalia theme`, so they stand out from the docs site's
 # own Noctalia palette. Needs: noctalia, umbriel, grim, wtype, wlrctl, magick, cwebp,
 # and a running Wayland session to nest in. ICON_THEME overrides Rose-Pine-Plus-Dark.
 # Timing based: raise PAUSE if a shot comes out half drawn.
@@ -118,11 +118,12 @@ mkdir -p "$tmp/config/gtk-3.0"
 printf 'file://%s/Projects Projects\nfile://%s/Reports Reports\n' "$home" "$home" >"$tmp/config/gtk-3.0/bookmarks"
 printf '[browser]\nview_mode = "grid"\n' >"$tmp/config/lgl-luciole/config.toml"
 
-# Render lgl-luciole/colors.toml from the Ayu dark palette into the throwaway config.
+# Render the shared luciole/colors.toml from the Ayu dark palette into the throwaway config.
+mkdir -p "$tmp/config/luciole"
 HOME=$home XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" \
   XDG_CACHE_HOME="$tmp/cache" noctalia theme --theme-json "$root/tools/screenshots/ayu-dark.json" \
   --builtin-config --default-mode dark >/dev/null 2>&1
-[[ -f $tmp/config/lgl-luciole/colors.toml ]] || { echo "noctalia theme did not write lgl-luciole/colors.toml" >&2; exit 1; }
+[[ -f $tmp/config/luciole/colors.toml ]] || { echo "noctalia theme did not write luciole/colors.toml" >&2; exit 1; }
 
 # The icon theme comes from the desktop settings (GSettings, here a plain key file); the theme
 # itself is found through the real data dir.

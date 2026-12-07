@@ -117,7 +117,7 @@ Palette luciole::defaultPalette(ColorScheme scheme) {
   };
 }
 
-std::filesystem::path luciole::palettePath() { return configHome() / "lgl-luciole" / "colors.toml"; }
+std::filesystem::path luciole::palettePath() { return configHome() / "luciole" / "colors.toml"; }
 
 std::expected<Palette, std::string>
 luciole::parsePalette(std::string_view text, std::string_view source, ColorScheme scheme) {

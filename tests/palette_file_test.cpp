@@ -2,12 +2,16 @@
 #include "test_check.h"
 #include "ui/palette_file.h"
 
+#include <cstdlib>
+#include <optional>
 #include <print>
+#include <string>
 #include <string_view>
 
 namespace {
   using luciole::ColorScheme;
   using luciole::defaultPalette;
+  using luciole::palettePath;
   using luciole::parsePalette;
 
   constexpr std::string_view kBothSchemes = "[colors]\nsurface = \"#101010\"\n"
@@ -38,12 +42,25 @@ namespace {
     TEST_CHECK(!parsePalette("[dark]\nsurface = \"#000000\"\n", "test", ColorScheme::Auto));
     TEST_CHECK(!parsePalette("[light]\nsurface = \"blue\"\n", "test", ColorScheme::Light));
   }
+
+  void testPalettePath() {
+    const char* original = std::getenv("XDG_CONFIG_HOME");
+    const std::optional<std::string> saved = original ? std::optional(std::string(original)) : std::nullopt;
+    TEST_CHECK(::setenv("XDG_CONFIG_HOME", "/tmp/luciole-palette-path-test", 1) == 0);
+    TEST_CHECK(palettePath() == "/tmp/luciole-palette-path-test/luciole/colors.toml");
+    if (saved) {
+      ::setenv("XDG_CONFIG_HOME", saved->c_str(), 1);
+    } else {
+      ::unsetenv("XDG_CONFIG_HOME");
+    }
+  }
 } // namespace
 
 int main() {
   testSchemeTables();
   testColorsOnlyFile();
   testErrors();
+  testPalettePath();
   std::println("palette file checks passed");
   return 0;
 }
