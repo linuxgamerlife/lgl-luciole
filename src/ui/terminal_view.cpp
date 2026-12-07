@@ -243,7 +243,13 @@ TerminalView::TerminalView(float fontSize)
     event.modifiers = data.modifiers;
     event.pressed = data.pressed;
     event.preedit = data.preedit;
-    const std::string bytes = luciole::terminal_keys::encode(event);
+    const std::string bytes = luciole::terminal_keys::encode(
+        event,
+        luciole::terminal_keys::KeyboardProtocol{
+            .kittyFlags = m_session.kittyKeyboardFlags(),
+            .modifyOtherKeys = m_session.modifyOtherKeys(),
+        }
+    );
     if (!bytes.empty()) {
       m_output(bytes);
     }

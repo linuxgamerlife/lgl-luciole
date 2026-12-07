@@ -155,6 +155,59 @@ namespace {
     TEST_CHECK(!session.altScreen());
   }
 
+  void testKeyboardProtocol() {
+    luciole::TerminalSession session(20, 3);
+    std::string output;
+    session.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+
+    session.feed("\x1b[?u");
+    TEST_CHECK(output == "\x1b[?0u");
+    output.clear();
+
+    session.feed("\x1b[>5u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 5);
+    session.feed("\x1b[?u");
+    TEST_CHECK(output == "\x1b[?5u");
+    output.clear();
+
+    session.feed("\x1b[<u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 0);
+
+    session.feed("\x1b[=5;1u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 5);
+    session.feed("\x1b[<u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 0);
+
+    // The '<' and '=' leaders bypass libvterm fallbacks, so the feed pre-parser must join split sequences.
+    session.feed("\x1b[<");
+    session.feed("u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 0);
+    session.feed("\x1b[=5");
+    session.feed(";1u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 5);
+
+    session.feed("\x1b[>4;2m");
+    TEST_CHECK(session.modifyOtherKeys() == 2);
+
+    // A query earlier in the same feed must be answered before a later mutation takes effect.
+    output.clear();
+    session.feed("\x1b[?u\x1b[=0;1u");
+    TEST_CHECK(output == "\x1b[?5u");
+    TEST_CHECK(session.kittyKeyboardFlags() == 0);
+
+    for (int row = 0; row < session.rows(); ++row) {
+      TEST_CHECK(rowText(session, row).empty());
+    }
+
+    session.reset();
+    TEST_CHECK(session.kittyKeyboardFlags() == 0);
+    TEST_CHECK(session.modifyOtherKeys() == 0);
+
+    output.clear();
+    session.feed("\x1b[?u");
+    TEST_CHECK(output == "\x1b[?0u");
+  }
+
   void testResetLeavesAltScreen() {
     luciole::TerminalSession session;
     session.feed("\x1b[?1049h");
@@ -180,6 +233,7 @@ int main() {
   testMouseReporting();
   testFocusReporting();
   testBracketedPaste();
+  testKeyboardProtocol();
   testAltScreenTracking();
   testResetLeavesAltScreen();
   return 0;

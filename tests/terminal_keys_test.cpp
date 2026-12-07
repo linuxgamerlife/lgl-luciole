@@ -73,6 +73,30 @@ namespace {
     TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Shift_L)).empty());
   }
 
+  void testModifiedEnter() {
+    using luciole::terminal_keys::KeyboardProtocol;
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Return)) == "\r");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Return), KeyboardProtocol{.kittyFlags = 5}) == "\r");
+    TEST_CHECK(
+        luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Shift), KeyboardProtocol{.kittyFlags = 5})
+        == "\x1b[13;2u"
+    );
+    TEST_CHECK(
+        luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Alt), KeyboardProtocol{.kittyFlags = 5})
+        == "\x1b[13;3u"
+    );
+    TEST_CHECK(
+        luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Ctrl), KeyboardProtocol{.kittyFlags = 5})
+        == "\x1b[13;5u"
+    );
+    TEST_CHECK(
+        luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Shift), KeyboardProtocol{.modifyOtherKeys = 2})
+        == "\x1b[27;2;13~"
+    );
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Shift)) == "\r");
+    TEST_CHECK(luciole::terminal_keys::encode(key(XKB_KEY_Return, 0, KeyMod::Alt)) == "\x1B\r");
+  }
+
   void testMayLeavePartialLine() {
     const auto pends = [](std::uint32_t sym, std::uint32_t utf32 = 0, std::uint32_t modifiers = 0) {
       return luciole::terminal_keys::mayLeavePartialLine(sym, utf32, modifiers);
@@ -123,6 +147,7 @@ int main() {
   testSpecialKeys();
   testFunctionKeys();
   testIgnored();
+  testModifiedEnter();
   testMayLeavePartialLine();
   testShellResolution();
   return 0;

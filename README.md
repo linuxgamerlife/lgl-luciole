@@ -26,8 +26,9 @@
 > [noctalia-dev/luciole](https://github.com/noctalia-dev/luciole).
 >
 > It adds an embedded terminal panel (F4) with PTY, scrollback, themed
-> ANSI colours and two-way directory sync, plus the `lgl-luciole`
-> package identity for Fedora.
+> ANSI colours, two-way directory sync, mouse reporting and extended
+> keyboard protocols for modified Enter, plus the `lgl-luciole` package
+> identity for Fedora.
 >
 > Fork branch: `lgl`. Upstream mirror: `main`.
 > Upstream docs still describe the base application.

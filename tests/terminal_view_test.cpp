@@ -333,6 +333,22 @@ namespace {
     TEST_CHECK(!view.altScreen());
   }
 
+  void modifiedEnterFollowsKeyboardProtocol() {
+    TerminalView view;
+    std::string output;
+    view.setOutputCallback([&output](std::string_view bytes) { output.append(bytes); });
+
+    view.feed("\x1b[>5u");
+    view.dispatchKey(XKB_KEY_Return, 0, KeyMod::Shift, true);
+    TEST_CHECK(output == "\x1b[13;2u");
+    output.clear();
+    view.feed("\x1b[<u");
+
+    view.feed("\x1b[>4;2m");
+    view.dispatchKey(XKB_KEY_Return, 0, KeyMod::Shift, true);
+    TEST_CHECK(output == "\x1b[27;2;13~");
+  }
+
   void modeChangeDropsForwardedRelease() {
     TerminalView view;
     view.setSize(400, 400);
@@ -366,6 +382,7 @@ int main() {
   shiftWheelScrollsLocallyInMouseMode();
   focusReports();
   altScreenResetsScroll();
+  modifiedEnterFollowsKeyboardProtocol();
   modeChangeDropsForwardedRelease();
   return 0;
 }

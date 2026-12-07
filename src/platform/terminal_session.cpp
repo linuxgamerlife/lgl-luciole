@@ -9,6 +9,46 @@
 namespace {
   constexpr std::size_t kScrollbackLines = 2000;
   constexpr float kBrightBlend = 0.25F;
+  constexpr std::size_t kMaxProtocolSequence = 64;
+  constexpr long kMaxCsiArgument = static_cast<long>(CSI_ARG_MASK);
+
+  int csiArgument(const long args[], int argcount, int index, int fallback) {
+    if (args == nullptr || index >= argcount || CSI_ARG_IS_MISSING(args[index])) {
+      return fallback;
+    }
+    return static_cast<int>(CSI_ARG(args[index]));
+  }
+
+  bool isKeyboardCsiParameters(std::string_view parameters) {
+    for (const char c : parameters) {
+      if ((c < '0' || c > '9') && c != ';' && c != ':') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  std::vector<long> parseCsiArguments(std::string_view parameters) {
+    std::vector<long> args;
+    long value = CSI_ARG_MISSING;
+    bool digits = false;
+    for (const char c : parameters) {
+      if (c >= '0' && c <= '9') {
+        if (!digits) {
+          value = c - '0';
+          digits = true;
+        } else {
+          value = value > (kMaxCsiArgument - 9) / 10 ? kMaxCsiArgument : value * 10 + (c - '0');
+        }
+      } else if (c == ';' || c == ':') {
+        args.push_back(digits ? value : CSI_ARG_MISSING);
+        value = CSI_ARG_MISSING;
+        digits = false;
+      }
+    }
+    args.push_back(digits ? value : CSI_ARG_MISSING);
+    return args;
+  }
 } // namespace
 
 const VTermScreenCallbacks luciole::TerminalSession::kCallbacks = {
@@ -21,6 +61,16 @@ const VTermScreenCallbacks luciole::TerminalSession::kCallbacks = {
     .sb_pushline = &TerminalSession::onPushLine,
     .sb_popline = nullptr,
     .sb_clear = nullptr,
+};
+
+const VTermStateFallbacks luciole::TerminalSession::kCsiFallbacks = {
+    .control = nullptr,
+    .csi = &TerminalSession::onUnrecognisedCsi,
+    .osc = nullptr,
+    .dcs = nullptr,
+    .apc = nullptr,
+    .pm = nullptr,
+    .sos = nullptr,
 };
 
 void luciole::TerminalSession::rebuildColors() {
@@ -60,13 +110,93 @@ luciole::TerminalSession::TerminalSession(int columns, int rows) : m_columns(col
   vterm_screen_enable_altscreen(m_screen, 1);
   vterm_screen_set_damage_merge(m_screen, VTERM_DAMAGE_ROW);
   vterm_screen_reset(m_screen, 1);
+  vterm_screen_set_unrecognised_fallbacks(m_screen, &kCsiFallbacks, this);
   markAllDirty();
 }
 
 luciole::TerminalSession::~TerminalSession() { vterm_free(m_vterm); }
 
 void luciole::TerminalSession::feed(std::string_view bytes) {
-  vterm_input_write(m_vterm, bytes.data(), bytes.size());
+  if (m_pendingInput.empty() && bytes.find('\x1b') == std::string_view::npos) {
+    vterm_input_write(m_vterm, bytes.data(), bytes.size());
+    vterm_screen_flush_damage(m_screen);
+    return;
+  }
+
+  std::string input;
+  if (!m_pendingInput.empty()) {
+    input = std::move(m_pendingInput);
+    m_pendingInput.clear();
+    input.append(bytes);
+  } else {
+    input.assign(bytes);
+  }
+
+  // libvterm's state layer drops unrecognised CSIs with a '<' or '=' leader before
+  // consulting fallbacks, so those keyboard protocol sequences are handled here.
+  std::string forwarded;
+  forwarded.reserve(input.size());
+  const auto holdPending = [this, &input, &forwarded](std::size_t escape) {
+    if (input.size() - escape <= kMaxProtocolSequence) {
+      m_pendingInput.assign(input, escape, std::string::npos);
+    } else {
+      forwarded.append(input, escape, std::string::npos);
+    }
+  };
+  std::size_t position = 0;
+  while (position < input.size()) {
+    const std::size_t escape = input.find('\x1b', position);
+    if (escape == std::string::npos) {
+      forwarded.append(input, position, std::string::npos);
+      break;
+    }
+    forwarded.append(input, position, escape - position);
+    if (escape + 1 >= input.size()) {
+      holdPending(escape);
+      break;
+    }
+    if (input[escape + 1] != '[') {
+      forwarded.push_back(input[escape]);
+      position = escape + 1;
+      continue;
+    }
+    if (escape + 2 >= input.size()) {
+      holdPending(escape);
+      break;
+    }
+    const char leader = input[escape + 2];
+    if (leader != '<' && leader != '=') {
+      forwarded.push_back(input[escape]);
+      position = escape + 1;
+      continue;
+    }
+    std::size_t end = escape + 3;
+    while (end < input.size()
+           && (static_cast<unsigned char>(input[end]) < 0x40U || static_cast<unsigned char>(input[end]) > 0x7EU)) {
+      ++end;
+    }
+    if (end == input.size()) {
+      holdPending(escape);
+      break;
+    }
+    const std::string_view parameters(input.data() + escape + 3, end - escape - 3);
+    if (input[end] != 'u' || !isKeyboardCsiParameters(parameters)) {
+      forwarded.append(input, escape, end + 1 - escape);
+      position = end + 1;
+      continue;
+    }
+    const std::vector<long> args = parseCsiArguments(parameters);
+    if (!forwarded.empty()) {
+      vterm_input_write(m_vterm, forwarded.data(), forwarded.size());
+      forwarded.clear();
+    }
+    const char leaderText[2] = {leader, '\0'};
+    handleCsi(leaderText, args.data(), static_cast<int>(args.size()), 'u');
+    position = end + 1;
+  }
+  if (!forwarded.empty()) {
+    vterm_input_write(m_vterm, forwarded.data(), forwarded.size());
+  }
   vterm_screen_flush_damage(m_screen);
 }
 
@@ -95,6 +225,78 @@ void luciole::TerminalSession::onOutput(const char* bytes, std::size_t length, v
   }
 }
 
+int luciole::TerminalSession::onUnrecognisedCsi(
+    const char* leader, const long args[], int argcount, const char* intermed, char command, void* user
+) {
+  if (intermed != nullptr && intermed[0] != '\0') {
+    return 0;
+  }
+  auto& session = *static_cast<TerminalSession*>(user);
+  return session.handleCsi(leader, args, argcount, command) ? 1 : 0;
+}
+
+bool luciole::TerminalSession::handleCsi(const char* leader, const long args[], int argcount, char command) {
+  const char lead = leader != nullptr ? leader[0] : '\0';
+  if (command == 'u') {
+    switch (lead) {
+    case '?':
+      reply("\x1b[?" + std::to_string(m_kittyFlags) + "u");
+      return true;
+    case '>':
+      m_kittyFlagStack.push_back(m_kittyFlags);
+      m_kittyFlags = csiArgument(args, argcount, 0, 0);
+      return true;
+    case '<':
+      popKittyFlags(csiArgument(args, argcount, 0, 1));
+      return true;
+    case '=':
+      setKittyFlags(csiArgument(args, argcount, 0, 0), csiArgument(args, argcount, 1, 1));
+      return true;
+    default:
+      return false;
+    }
+  }
+  if (command == 'm' && lead == '>') {
+    if (csiArgument(args, argcount, 0, -1) != 4) {
+      return false;
+    }
+    m_modifyOtherKeys = csiArgument(args, argcount, 1, 0);
+    return true;
+  }
+  return false;
+}
+
+void luciole::TerminalSession::setKittyFlags(int flags, int mode) {
+  switch (mode) {
+  case 2:
+    m_kittyFlags |= flags;
+    break;
+  case 3:
+    m_kittyFlags &= ~flags;
+    break;
+  default:
+    m_kittyFlags = flags;
+    break;
+  }
+}
+
+void luciole::TerminalSession::popKittyFlags(int count) {
+  for (int i = 0; i < count; ++i) {
+    if (m_kittyFlagStack.empty()) {
+      m_kittyFlags = 0;
+      return;
+    }
+    m_kittyFlags = m_kittyFlagStack.back();
+    m_kittyFlagStack.pop_back();
+  }
+}
+
+void luciole::TerminalSession::reply(std::string_view bytes) {
+  if (m_output) {
+    m_output(bytes);
+  }
+}
+
 void luciole::TerminalSession::resize(int columns, int rows) {
   columns = std::max(1, columns);
   rows = std::max(1, rows);
@@ -119,6 +321,10 @@ void luciole::TerminalSession::reset() {
   m_cursorVisible = true;
   m_mouseMode = VTERM_PROP_MOUSE_NONE;
   m_altScreen = false;
+  m_kittyFlags = 0;
+  m_kittyFlagStack.clear();
+  m_modifyOtherKeys = 0;
+  m_pendingInput.clear();
   markAllDirty();
 }
 

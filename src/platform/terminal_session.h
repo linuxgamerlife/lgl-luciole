@@ -65,6 +65,8 @@ namespace luciole {
     bool cursorVisible() const noexcept { return m_cursorVisible; }
     int mouseMode() const noexcept { return m_mouseMode; }
     bool altScreen() const noexcept { return m_altScreen; }
+    int kittyKeyboardFlags() const noexcept { return m_kittyFlags; }
+    int modifyOtherKeys() const noexcept { return m_modifyOtherKeys; }
 
     Cell cellAt(int row, int column) const;
     std::vector<Run> runs(int row) const;
@@ -89,17 +91,25 @@ namespace luciole {
 
   private:
     static const VTermScreenCallbacks kCallbacks;
+    static const VTermStateFallbacks kCsiFallbacks;
     static int onDamage(VTermRect rect, void* user);
     static int onMoveCursor(VTermPos pos, VTermPos oldPos, int visible, void* user);
     static int onSetTermProp(VTermProp prop, VTermValue* value, void* user);
     static int onResize(int rows, int columns, void* user);
     static int onPushLine(int columns, const VTermScreenCell* cells, void* user);
     static void onOutput(const char* bytes, std::size_t length, void* user);
+    static int onUnrecognisedCsi(
+        const char* leader, const long args[], int argcount, const char* intermed, char command, void* user
+    );
 
     Color toColor(const VTermColor& color, bool foreground) const;
     Cell decodeCell(const VTermScreenCell& cell) const;
     std::vector<Run> buildRuns(int columns, const std::vector<Cell>& cells) const;
     void rebuildColors();
+    bool handleCsi(const char* leader, const long args[], int argcount, char command);
+    void setKittyFlags(int flags, int mode);
+    void popKittyFlags(int count);
+    void reply(std::string_view bytes);
     static void appendUtf8(std::string& out, std::uint32_t codepoint);
 
     VTerm* m_vterm = nullptr;
@@ -111,6 +121,10 @@ namespace luciole {
     bool m_cursorVisible = true;
     int m_mouseMode = VTERM_PROP_MOUSE_NONE;
     bool m_altScreen = false;
+    int m_kittyFlags = 0;
+    std::vector<int> m_kittyFlagStack;
+    int m_modifyOtherKeys = 0;
+    std::string m_pendingInput;
     OutputCallback m_output;
     std::array<Color, 16> m_ansiColors{};
     std::vector<bool> m_dirty;

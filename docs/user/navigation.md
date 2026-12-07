@@ -52,6 +52,8 @@ The **Parent Folder** toolbar button returns keyboard focus to the file view. Af
 
 Press `F4` to open a terminal in the active pane's current folder, whatever is selected. It also works while the location or search field is focused, without clearing its text.
 
+See [the terminal panel](terminal.md) for resizing, mouse behavior, copy and paste, modified Enter and colors.
+
 The folder background menu offers **Open Terminal Here**. A folder's own menu offers **Open in Terminal** for that folder. Terminal actions need a local folder; see [terminal selection](opening-files.md) for the terminal order.
 
 ## Navigate with the keyboard

@@ -116,13 +116,22 @@ namespace {
   }
 } // namespace
 
-std::string luciole::terminal_keys::encode(const KeyboardEvent& event) {
+std::string luciole::terminal_keys::encode(const KeyboardEvent& event, const KeyboardProtocol& protocol) {
   if (!event.pressed || event.preedit || (event.modifiers & KeyMod::Super) != 0) {
     return {};
   }
   const bool alt = (event.modifiers & KeyMod::Alt) != 0;
   const bool ctrl = (event.modifiers & KeyMod::Ctrl) != 0;
   const bool shift = (event.modifiers & KeyMod::Shift) != 0;
+  if ((event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter) && (alt || ctrl || shift)) {
+    const std::uint32_t mods = 1U + (shift ? 1U : 0U) + (alt ? 2U : 0U) + (ctrl ? 4U : 0U);
+    if ((protocol.kittyFlags & (1 | 8)) != 0) {
+      return "\x1b[13;" + std::to_string(mods) + "u";
+    }
+    if (protocol.modifyOtherKeys >= 1) {
+      return "\x1b[27;" + std::to_string(mods) + ";13~";
+    }
+  }
   std::string out;
   if (alt) {
     out.push_back('\x1B');

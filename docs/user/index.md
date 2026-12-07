@@ -8,6 +8,7 @@ Luciole is a file manager for Wayland. Folders with thousands of files scroll wi
 
 - Shows folders as a grid, a list or columns, with tabs and a split view for two folders side by side.
 - Previews images, video, text and PDFs in a side panel, so you can check a file without opening it.
+- Opens an embedded terminal panel with `F4`, with scrollback, mouse reporting, copy and paste, and modified Enter for terminal applications.
 - Copies, moves, renames and deletes, with undo and redo and a Trash you can restore from.
 - Browses archives like folders and can extract or create them.
 - Opens SFTP, SMB and WebDAV locations next to your local folders.
