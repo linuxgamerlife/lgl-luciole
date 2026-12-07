@@ -13,3 +13,4 @@ result-*
 *.rpm
 *.tar.gz
 /compile_commands.json
+/lgl/
