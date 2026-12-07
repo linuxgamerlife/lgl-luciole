@@ -21,7 +21,7 @@ namespace luciole {
   // Picks a shell command: an explicit choice found in PATH, otherwise $SHELL, otherwise /bin/sh.
   ShellChoice resolveShell(std::string_view choice, std::string_view shellEnv, const ShellAvailable& available);
 
-  // A shell command changing to `path`, single-quoted with no expansion.
+  // A shell command changing to `path`, quoting only when the path needs it and keeping `--` for a leading dash.
   std::string cdCommand(std::string_view path);
 
   // Clipboard text as PTY input: C0 controls except TAB, CR and LF are dropped and LF becomes CR.

@@ -92,6 +92,25 @@ namespace {
       ::_exit(127);
     }
   }
+
+  bool cdNeedsQuoting(std::string_view path) {
+    if (path.empty() || path.front() == '-') {
+      return true;
+    }
+    for (const char c : path) {
+      const bool safe = (c >= 'A' && c <= 'Z')
+          || (c >= 'a' && c <= 'z')
+          || (c >= '0' && c <= '9')
+          || c == '/'
+          || c == '.'
+          || c == '_'
+          || c == '-';
+      if (!safe) {
+        return true;
+      }
+    }
+    return false;
+  }
 } // namespace
 
 luciole::ShellChoice
@@ -115,7 +134,13 @@ luciole::resolveShell(std::string_view choice, std::string_view shellEnv, const 
 luciole::TerminalPty::~TerminalPty() { kill(); }
 
 std::string luciole::cdCommand(std::string_view path) {
-  std::string command = "cd -- '";
+  if (!cdNeedsQuoting(path)) {
+    std::string command = "cd ";
+    command += path;
+    command += '\r';
+    return command;
+  }
+  std::string command = (!path.empty() && path.front() == '-') ? "cd -- '" : "cd '";
   for (const char c : path) {
     if (c == '\'') {
       command += "'\\''";
