@@ -22,13 +22,16 @@
 
 # lgl-luciole
 
-> **lgl-luciole** is a personal fork of
+> **lgl-luciole** is a Fedora-focused fork of
 > [noctalia-dev/luciole](https://github.com/noctalia-dev/luciole).
 >
+> It is packaged for Fedora in the
+> [linuxgamerlife/lgl-essentials](https://copr.fedorainfracloud.org/coprs/linuxgamerlife/lgl-essentials/)
+> COPR and provides a Nix flake for `x86_64-linux` and `aarch64-linux`.
+>
 > It adds an embedded terminal panel (F4) with PTY, scrollback, themed
-> ANSI colours, two-way directory sync, mouse reporting and extended
-> keyboard protocols for modified Enter, plus the `lgl-luciole` package
-> identity for Fedora.
+> ANSI colours, two-way directory sync, mouse reporting and
+> Kitty/modifyOtherKeys keyboard support.
 >
 > Fork branch: `lgl`. Upstream mirror: `main`.
 > Upstream docs still describe the base application.
@@ -73,11 +76,22 @@ To understand the values and philosophy guiding the project, read our [ethos](ht
 - **Places:** an adaptive sidebar with shared bookmarks, mounted drives, LUKS unlock prompts and optional folder trees
 - **File picker:** a [portal backend](docs/user/file-picker.md) that provides Luciole's Open and Save dialogs to other applications
 - **Desktop integration:** SFTP, SMB and WebDAV locations, Open With, terminal actions and [custom scripts](docs/user/scripts.md)
+- **Terminal:** embedded panel (F4) with scrollback, mouse, copy/paste, bracketed paste and extended keyboard protocols
 - **Configuration:** built-in settings, live-reloaded TOML, icon themes and configurable colors
 
 ## Install and run
 
-See the [installation guide](docs/user/installation.md) for Arch Linux, Fedora, Debian and Ubuntu packages, source builds and Nix. Signed release artifacts are on the [releases page](https://github.com/noctalia-dev/luciole/releases); [MAINTAINERS.md](MAINTAINERS.md) lists the trusted signers and the signature policy. Then launch Luciole from your application menu, or from a terminal:
+### Fedora
+
+lgl-luciole is packaged for Fedora in the
+[linuxgamerlife/lgl-essentials COPR](https://copr.fedorainfracloud.org/coprs/linuxgamerlife/lgl-essentials/).
+
+```sh
+sudo dnf copr enable linuxgamerlife/lgl-essentials
+sudo dnf install lgl-luciole
+```
+
+Launch it from your application menu, or from a terminal:
 
 ```sh
 lgl-luciole
@@ -87,6 +101,12 @@ lgl-luciole ~/Downloads
 ### Nix
 
 This repository is a flake for `x86_64-linux` and `aarch64-linux`. Enable the `nix-command` and `flakes` experimental features before using the commands below.
+
+Run it without installing:
+
+```sh
+nix run github:linuxgamerlife/lgl-luciole
+```
 
 #### Add to your profile
 
@@ -137,13 +157,19 @@ The flake also exposes `nixosModules.default`, `homeModules.default` and `hjemMo
 
 On NixOS, enable `services.gvfs.enable = true;` for Trash and remote folders. See the [installation guide](docs/user/installation.md#nixos) for the Home Manager and hjem modules, GVfs setup and binary cache details. The guide's Nix examples use the upstream `github:noctalia-dev/luciole` URL; substitute `github:linuxgamerlife/lgl-luciole` when following them.
 
+### Source
+
+Build from source with the [building guide](docs/user/building.md). The Fedora package is defined in [`packaging/lgl-luciole.spec`](packaging/lgl-luciole.spec) and the [Makefile](Makefile).
+
+The upstream [installation guide](docs/user/installation.md) describes the base application and upstream package names.
+
 ## Configuration
 
 Open Settings with Ctrl+, or from the main menu; changes apply immediately. For manual configuration, use `~/.config/lgl-luciole/config.toml`. The [configuration guide](docs/user/configuration.md) covers every preference.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development builds, code style and checks, and the [design notes](docs/design/README.md) for architecture. Bug reports are always welcome on the [issue tracker](https://github.com/noctalia-dev/luciole/issues); help and discussion happen on [Discord](https://discord.noctalia.dev).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development builds, code style and checks, and the [design notes](docs/design/README.md) for architecture. Bug reports are always welcome on the [issue tracker](https://github.com/linuxgamerlife/lgl-luciole/issues); help and discussion happen on [Discord](https://discord.noctalia.dev).
 
 Translations are welcome on [Noctalia Translate](https://i18n.noctalia.dev).
 
