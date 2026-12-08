@@ -17,6 +17,7 @@
 #include "core/timer_manager.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "fs/archive_type.h"
 #include "fs/background_job.h"
 #include "fs/drive_monitor.h"
 #include "fs/gio_ptr.h"
@@ -111,13 +112,11 @@ BrowserPage::BrowserPage(
       m_browser(settings.sort, settings.showHidden, settings.showBackups), m_icons(icons), m_thumbnails(thumbnails),
       m_listAdapter(
           m_browser, m_icons, m_thumbnails, luciole::ViewMode::List,
-          [this] { return m_connection.keyboardModifiers(); },
-          [this] { return m_fileKeys.keyboardFocus() && m_list != nullptr && m_list->focusArea()->focused(); }
+          [this] { return m_connection.keyboardModifiers(); }, [this] { return showsFileCursor(); }
       ),
       m_gridAdapter(
           m_browser, m_icons, m_thumbnails, luciole::ViewMode::Grid,
-          [this] { return m_connection.keyboardModifiers(); },
-          [this] { return m_fileKeys.keyboardFocus() && m_list != nullptr && m_list->focusArea()->focused(); }
+          [this] { return m_connection.keyboardModifiers(); }, [this] { return showsFileCursor(); }
       ),
       m_preferences(preferences), m_savedSettings(settings), m_pins(pins), m_folderViews(folderViews), m_drives(drives),
       m_hub(hub), m_jobs(hub, id), m_recentController(*this, recentFiles, settings.rememberRecent),
@@ -133,6 +132,7 @@ BrowserPage::BrowserPage(
   m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   m_browser.setFolderSizeEnabled(settings.calculateFolderSizes);
   m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+  m_preview.setTimeFormat(settings.presentation.timeFormat);
   m_listIconSize = settings.listIconSize;
   m_millerIconSize = settings.millerIconSize;
   m_preview.setChangedCallback([this] {
@@ -295,10 +295,15 @@ void BrowserPage::fontChanged() {
 }
 
 bool BrowserPage::initialize(const std::optional<std::string>& initialLocation) {
-  if (initialLocation) {
-    (void)browser().openText(*initialLocation);
-  } else {
+  if (!initialLocation) {
     browser().home();
+  } else if (luciole::isSupportedArchive(luciole::Location::fromUri(*initialLocation), "")) {
+    // An archive handed over by another app opens its folder and browses it; the name check keeps folders sync.
+    (void)browser().openTypedText(*initialLocation, [this](const luciole::Location& archive) {
+      m_archiveController.browse(archive);
+    });
+  } else {
+    (void)browser().openText(*initialLocation);
   }
   return true;
 }
@@ -727,6 +732,7 @@ void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner) {
   m_pageBounds = bounds;
   if (!m_visible) {
     m_visible = true;
+    syncClockRefresh();
     m_appliedViewMode.reset();
     m_pendingHistoryViewport = m_inactiveViewport;
     if (std::exchange(m_pendingProviderRefresh, false)) {
@@ -814,6 +820,7 @@ void BrowserPage::hide() {
     m_thumbnailRevision = 0;
   }
   m_visible = false;
+  syncClockRefresh();
 }
 
 void BrowserPage::mount(Node& host) {
@@ -988,6 +995,7 @@ void BrowserPage::pointer(const PointerEvent& event) {
     return;
   }
   if (overlay() && page) {
+    m_dragDrop.trackButton(event);
     pointerOverlay(*input, event, x, y);
     return;
   }
@@ -1099,6 +1107,7 @@ std::optional<luciole::FileTooltipTarget> BrowserPage::fileTooltipAt(float x, fl
       .context = std::format("{}:{}:{}", m_workspaceId, columnId, controller->contextSerial()),
       .entry = *entry,
       .typeLabel = std::string(controller->model().typeLabel(entry->id)),
+      .timeFormat = m_savedSettings.presentation.timeFormat,
   };
 }
 
@@ -1269,6 +1278,9 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
   }
   if (m_dragDrop.dragging()) {
     m_dragDrop.updateDrag();
+    return;
+  }
+  if (m_previewController.selectionKey(event)) {
     return;
   }
   if (m_popupSurface != nullptr) {
@@ -1452,10 +1464,6 @@ bool BrowserPage::windowKey(const KeyboardEvent& event) {
       luciole::keybindMatches(luciole::KeybindCommand::FocusPrevious, event.sym, event.modifiers);
   if (focusNext || focusPrevious) {
     (void)dispatcher().cycleTabFocus(focusPrevious);
-    if (m_list != nullptr && dispatcher().focusedArea() == m_list->focusArea()) {
-      m_fileKeys.focusEntered();
-      m_browserDirty = true;
-    }
     m_surface->requestRedraw();
     return true;
   }
@@ -2395,6 +2403,13 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
   }
   m_savedSettings = settings;
   m_terminalPanel.applySettings(before, settings);
+  m_preview.setTimeFormat(settings.presentation.timeFormat);
+  syncClockRefresh();
+  if (force
+      || before.presentation.dateFormat != settings.presentation.dateFormat
+      || before.presentation.timeFormat != settings.presentation.timeFormat) {
+    m_archiveController.refreshFormatting();
+  }
   if (m_toolbar) {
     if (before.toolbarOrder != settings.toolbarOrder) {
       arrangeToolbar();
@@ -2414,6 +2429,26 @@ void BrowserPage::showToolbarButtons() {
        }) {
     node->setVisible(show);
     node->setParticipatesInLayout(show);
+  }
+}
+
+void BrowserPage::syncClockRefresh() {
+  const bool live = m_visible && m_savedSettings.presentation.dateFormat != luciole::DateFormat::Iso;
+  if (!live) {
+    m_clockRefresh.stop();
+    return;
+  }
+  if (!m_clockRefresh.active()) {
+    m_clockRefresh.startRepeating(std::chrono::seconds(60), [this] {
+      if (!m_visible) {
+        return;
+      }
+      m_browserDirty = true;
+      m_archiveController.refreshFormatting();
+      if (m_surface != nullptr) {
+        m_surface->requestLayout();
+      }
+    });
   }
 }
 
@@ -3251,7 +3286,13 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
       }
     });
   }
-  auto toolbar = ui::row({.out = &m_toolbar, .align = FlexAlign::Center, .padding = Style::spaceSm}, std::move(clicks));
+  auto toolbar = ui::row(
+      {.out = &m_toolbar,
+       .align = FlexAlign::Center,
+       .paddingV = (kNavigationToolbarHeight - Style::controlHeight) * 0.5F,
+       .paddingH = kWorkspaceInset},
+      std::move(clicks)
+  );
   // In ToolbarItem order; arrangeToolbar() places them in the saved order.
   std::array<std::unique_ptr<Node>, luciole::kToolbarItemCount> items{
       m_sidebar.buildToggle(),
@@ -3415,10 +3456,18 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
              list.focusArea()->setRetainsFocusOnPointerRelease(true);
              list.focusArea()->setTextInputClient(&m_fileKeys);
              list.focusArea()->setOnFocusGain([this] {
+               // Every keyboard route in (Tab from any handler, Cancel) shows the cursor; a click does not.
+               if (InputDispatcher::keyboardModality()) {
+                 m_fileKeys.focusEntered();
+               }
                m_browserDirty = true;
                m_surface->requestUpdate();
              });
              list.focusArea()->setOnFocusLoss([this] {
+               m_browserDirty = true;
+               m_surface->requestUpdate();
+             });
+             list.focusArea()->setOnKeyboardModalityChange([this] {
                m_browserDirty = true;
                m_surface->requestUpdate();
              });
@@ -3431,7 +3480,7 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
   miller->setVisible(false);
   miller->setParticipatesInLayout(false);
   miller->modifiers = [this] { return m_connection.keyboardModifiers(); };
-  miller->keyboardFocus = [this] { return m_fileKeys.keyboardFocus() && m_list && m_list->focusArea()->focused(); };
+  miller->keyboardFocus = [this] { return showsFileCursor(); };
   miller->cut = [this](const luciole::Location& location) { return m_clipboard.isCut(location); };
   miller->focus = [this](std::size_t index) { focusMiller(index); };
   miller->activate = [this](luciole::EntryId id) {
@@ -3539,10 +3588,24 @@ void BrowserPage::prepareOverlay() {
 
 Node& BrowserPage::sceneRoot() { return *m_root; }
 
+bool BrowserPage::showsFileCursor() const {
+  // The cursor shows only after keyboard input, like every focus indicator.
+  return m_fileKeys.keyboardFocus()
+      && InputDispatcher::keyboardModality()
+      && m_list != nullptr
+      && m_list->focusArea()->focused();
+}
+
 void BrowserPage::focusFileList() {
   // The window has one focus: an inactive pane must not take it from the active one.
   if (m_list && m_active) {
     dispatcher().setFocus(m_list->focusArea());
+    // Focus moved by code after keyboard input shows the cursor; a click clears it in the pointer handler.
+    if (InputDispatcher::keyboardModality()) {
+      m_fileKeys.setKeyboardFocus(true);
+      m_browserDirty = true;
+      m_surface->requestUpdate();
+    }
   }
 }
 
@@ -3618,7 +3681,7 @@ float BrowserPage::dialogWidth(DialogWidth width) const {
 
 popup_chrome::Geometry BrowserPage::dialogGeometry(Flex& content) {
   auto& renderer = (m_popupSurface ? m_popupSurface->renderTarget() : m_surface->renderTarget()).renderer();
-  const float width = dialogWidth(*m_dialogTier);
+  const float width = dialogWidth(m_previewController.quickPreviewExpanded() ? DialogWidth::Large : *m_dialogTier);
   // A width change moves an open dropdown's anchor.
   if (width != content.width()) {
     m_dialogDropdown.closeSelectDropdown();

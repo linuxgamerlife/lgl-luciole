@@ -361,6 +361,8 @@ private:
   bool windowKey(const KeyboardEvent& event);
   bool navigationKey(const KeyboardEvent& event, bool editing);
   bool millerKey(const KeyboardEvent& event);
+  // Whether the file list draws its keyboard cursor.
+  bool showsFileCursor() const;
   // Parent folder: the parent Miller column, a new column for the first column's parent, otherwise the parent
   // folder, selecting the folder just left once it loads.
   void leaveFolder();
@@ -379,6 +381,7 @@ private:
   std::unique_ptr<Flex> buildToolbar();
   // Hides the toolbar buttons that Settings turns off.
   void showToolbarButtons();
+  void syncClockRefresh();
   // Places the toolbar items in the saved order.
   void arrangeToolbar();
   // Opens the toolbar menu for the item under a right-click that the item itself left unhandled.
@@ -474,7 +477,6 @@ private:
   ProgramController m_programs{*this, m_submenus, m_connection};
   CreateController m_createController{*this, m_templates, m_submenus};
   MountController m_mountController{*this};
-  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection};
   DiskUsageController m_diskUsageController{*this, m_icons, m_trashController};
   TransferController m_transferController{*this, [this] { operationProgressTick(); }, m_createController};
   OperationsController m_operations{*this, m_hub, [this](luciole::JobId id, bool retry) {
@@ -509,6 +511,7 @@ private:
                               m_dragDrop};
   DragDropController m_dragDrop{*this,   m_connection, m_pins,    m_transferController, m_thumbnails,
                                 m_icons, m_miller,     m_sidebar, m_locationBar};
+  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection, m_dragDrop};
   FileKeyboardController m_fileKeys{*this, m_textInput, m_miller, m_menuController, m_locationBar, m_statusBar};
   StatusBarController m_statusBar{*this, m_animations, m_pins, m_settingsController, m_fileKeys};
   TerminalController m_terminalPanel{*this, m_preferences};
@@ -526,6 +529,7 @@ private:
   bool m_sortScrollPending = false;
   std::uint64_t m_visitSerial = 0;
   std::optional<luciole::BrowseViewport> m_pendingHistoryViewport;
+  Timer m_clockRefresh;
   Node* m_root = nullptr;
   std::unique_ptr<Node> m_detachedRoot;
   Flex* m_body = nullptr;

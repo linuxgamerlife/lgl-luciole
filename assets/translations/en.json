@@ -61,7 +61,7 @@
       "needs-native": "Open an available native folder first.",
       "needs-open": "Open a folder first.",
       "needs-phone-storage": "Open a storage on the phone first.",
-      "needs-supported": "Open an available local or supported remote folder first.",
+      "needs-supported": "Open an available local, device or supported remote folder first.",
       "normal-access": "Return to Normal Access",
       "open-admin": "Open as Administrator",
       "open-individually": "Open folders individually.",
@@ -207,7 +207,7 @@
       "label": "Selection…",
       "listing-unavailable": "The listing is not available for selection.",
       "metadata-missing": "Item metadata is unavailable. Refresh and try again.",
-      "needs-accessible": "Select accessible local or supported remote files or folders outside Trash.",
+      "needs-accessible": "Select accessible local, device or supported remote files or folders outside Trash.",
       "needs-item": "Select an item first.",
       "needs-link": "Select one link.",
       "needs-local-idle": "Select one local folder and wait for file operations to finish.",
@@ -240,7 +240,7 @@
       "empty": "Empty Trash…",
       "loading": "Wait until Trash has finished loading.",
       "move": "Move to Trash",
-      "needs-deletable": "Select deletable native items outside Trash.",
+      "needs-deletable": "Select deletable items in a supported location.",
       "needs-trashed": "Select items directly in Trash first.",
       "origin-unavailable": "The original location is unavailable.",
       "origin-unavailable-some": "The original location is unavailable for one or more selected items.",
@@ -893,6 +893,7 @@
     },
     "kind": {
       "archive": "Archive operation",
+      "archive-drag": "Prepare archive drag",
       "batch-rename": "Batch rename",
       "copy": "Copy files",
       "create-document": "Create document",
@@ -1492,8 +1493,10 @@
     "panel": {
       "calculating": "Calculating…",
       "close": "Close preview",
+      "collapse-text-preview": "Collapse text preview",
       "contents": "Contents",
       "empty": "Select an item to preview",
+      "expand-text-preview": "Expand text preview",
       "file-size": "File Size",
       "open-with": "Open With…",
       "partial": "Partial result",
@@ -1882,6 +1885,7 @@
       "column-view": "Column View",
       "column-widths": "Column Widths",
       "context-menus": "Context Menus",
+      "dates-times": "Dates and Times",
       "deletion-drives": "Deletion and Drives",
       "files": "Files",
       "generation": "Generation",
@@ -1931,7 +1935,7 @@
       "label": "Compact Context Menus"
     },
     "confirm-deletion": {
-      "hint": "Ask before deleting without Trash; Empty Trash always asks",
+      "hint": "Ask before permanent deletion; unavailable Trash and Empty Trash always ask",
       "label": "Confirm Permanent Deletion"
     },
     "confirm-removal": {
@@ -1941,6 +1945,13 @@
     "corner-radius": {
       "hint": "Scales every rounded corner",
       "label": "Corner Roundness"
+    },
+    "date-format": {
+      "friendly": "Friendly",
+      "hint": "How file dates appear in lists and grids",
+      "iso": "ISO",
+      "label": "Date Format",
+      "relative": "Relative"
     },
     "density": {
       "comfortable": "Comfortable",
@@ -2168,7 +2179,7 @@
       "label": "Show Backup Files (*~)"
     },
     "show-delete": {
-      "hint": "Shift+Delete works either way",
+      "hint": "Also show this action where Move to Trash is available",
       "label": "Show Delete Permanently in Context Menus"
     },
     "show-drives": {
@@ -2276,6 +2287,12 @@
       "hint": "All locations can generate thumbnails on mounted shares. Unmounted locations use cached thumbnails.",
       "label": "Show Thumbnails",
       "local-files": "Local Files"
+    },
+    "time-format": {
+      "12-hour": "12-Hour",
+      "24-hour": "24-Hour",
+      "hint": "12-hour or 24-hour clock for file timestamps",
+      "label": "Time Format"
     },
     "toolbar-order": {
       "hint": "Right-click a toolbar button to move it",
@@ -2757,7 +2774,7 @@
       "request-extraction": "Could not request extraction: {error}",
       "trash-move-start": "Could not start moving the items out of Trash.",
       "trash-source": "Move items directly from Trash into a local folder.",
-      "unsupported-location": "File transfers support local and mounted SFTP, SMB or WebDAV folders outside Trash."
+      "unsupported-location": "File transfers require supported local, device or mounted remote locations outside Trash."
     },
     "history-tree": {
       "cancelled": "Transfer history capture cancelled.",
@@ -2835,7 +2852,10 @@
       "destination-changed": "The destination folder changed during the download.",
       "destination-contains-source": "A destination folder contains a selected source.",
       "destination-publish-changed": "The destination folder changed during publication.",
+      "device-publication-uncertain": "The device destination may be incomplete. Inspect {path} before retrying.",
       "device-source": "Files from phones and cameras can only be copied or moved into local folders.",
+      "device-source-protected": "This device item cannot be removed from its original location.",
+      "device-symlink": "Symbolic links cannot be transferred onto an MTP device.",
       "empty-folder-remains": "An empty folder remains at {path}",
       "entry-limit": "The transfer entry limit was reached.",
       "failed": "Provider operation failed.",
@@ -2866,13 +2886,14 @@
       "symlink-failed": "Could not create symbolic link",
       "symlink-namespace": "Symbolic links require the same local or SFTP server namespace.",
       "too-many-sources": "Too many transfer sources.",
-      "unsupported-location": "This transfer requires local or mounted SFTP, SMB or WebDAV locations."
+      "unsupported-location": "This transfer requires supported local, device or mounted remote locations."
     },
     "provider-item": {
       "cancelled": "Operation cancelled.",
       "changed": "The item changed. Reopen this action.",
       "contains-mount": "Cannot permanently delete a folder containing a mount point.",
       "cycle": "The folder contains a filesystem cycle.",
+      "delete-denied": "The provider does not allow deleting this item.",
       "invalid-name": "The provider returned an invalid filename.",
       "not-folder": "The destination is not a folder.",
       "replaced": "The item was moved or replaced. Reopen this action.",
@@ -3032,7 +3053,9 @@
       "message-one": "This item will be permanently deleted. This cannot be undone.",
       "title-items": "Delete {count} item?",
       "title-items-plural": "Delete {count} items?",
-      "title-named": "Delete “{name}”?"
+      "title-named": "Delete “{name}”?",
+      "unavailable-many": "Trash is not available for these items. Delete them permanently? This cannot be undone.",
+      "unavailable-one": "Trash is not available for this item. Delete it permanently? This cannot be undone."
     },
     "count": {
       "cancelled": "{count} cancelled",
@@ -3166,6 +3189,20 @@
       "grid": "Grid view",
       "list": "List view"
     },
+    "month": {
+      "apr": "Apr",
+      "aug": "Aug",
+      "dec": "Dec",
+      "feb": "Feb",
+      "jan": "Jan",
+      "jul": "Jul",
+      "jun": "Jun",
+      "mar": "Mar",
+      "may": "May",
+      "nov": "Nov",
+      "oct": "Oct",
+      "sep": "Sep"
+    },
     "options": {
       "tooltip": "View options: {field}, {direction}"
     },
@@ -3196,6 +3233,30 @@
       "smallest-first": "smallest first",
       "title": "Sort files",
       "z-to-a": "Z to A"
+    },
+    "time": {
+      "am": "{time} AM",
+      "days-ago": "{count} day ago",
+      "days-ago-plural": "{count} days ago",
+      "hours-ago": "{count} hour ago",
+      "hours-ago-plural": "{count} hours ago",
+      "just-now": "Just now",
+      "minutes-ago": "{count} minute ago",
+      "minutes-ago-plural": "{count} minutes ago",
+      "month-day": "{month} {day}",
+      "month-day-time": "{month} {day}, {time}",
+      "month-day-year": "{month} {day}, {year}",
+      "months-ago": "{count} month ago",
+      "months-ago-plural": "{count} months ago",
+      "pm": "{time} PM",
+      "today": "Today, {time}",
+      "today-only": "Today",
+      "weeks-ago": "{count} week ago",
+      "weeks-ago-plural": "{count} weeks ago",
+      "years-ago": "{count} year ago",
+      "years-ago-plural": "{count} years ago",
+      "yesterday": "Yesterday, {time}",
+      "yesterday-only": "Yesterday"
     }
   }
 }

@@ -1,6 +1,7 @@
 #include "ui/controls/file_preview_view.h"
 
 #include "browser/location_presentation.h"
+#include "browser/time_format.h"
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "ui/browser/preview_layout.h"
@@ -10,6 +11,7 @@
 #include "ui/controls/file_metadata_view.h"
 #include "ui/controls/folder_totals_view.h"
 #include "ui/controls/label.h"
+#include "ui/controls/selectable_label.h"
 #include "ui/dialogs/dialog_chrome.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -34,7 +36,7 @@ namespace {
 
 FilePreviewView::FilePreviewView(
     luciole::FileIconCache& icons, bool quick, std::function<void()> close, std::function<void()> open,
-    std::function<void()> openWith
+    std::function<void()> openWith, std::function<void()> toggleExpanded
 )
     : m_quick(quick) {
   setDirection(FlexDirection::Vertical);
@@ -42,7 +44,18 @@ FilePreviewView::FilePreviewView(
   if (quick) {
     // The quick preview is a dialog: same chrome, header, and footer as the others.
     luciole::applyDialogStyle(*this);
-    addChild(luciole::dialogHeader(i18n::tr("preview.panel.title"), "eye", std::move(close), &m_heading));
+    auto expand = ui::button(
+        {.out = &m_expandPreview,
+         .glyph = "arrows-maximize",
+         .variant = ButtonVariant::Ghost,
+         .tooltip = i18n::tr("preview.panel.expand-text-preview"),
+         .visible = false,
+         .participatesInLayout = false,
+         .onClick = std::move(toggleExpanded)}
+    );
+    addChild(
+        luciole::dialogHeader(i18n::tr("preview.panel.title"), "eye", std::move(close), &m_heading, std::move(expand))
+    );
   } else {
     // Docked, the preview is part of the flush content plane.
     setPadding(Style::spaceMd);
@@ -90,12 +103,11 @@ FilePreviewView::FilePreviewView(
   );
   // Caption size, like the Details values: more lines fit on the page.
   text->content()->addChild(
-      ui::label({.out = &m_text, .fontSize = Style::fontSizeCaption, .configure = [](Label& label) {
-                   label.setUseMarkup(false);
-                   label.setFontFamily("monospace");
-                   label.setMaxLines(400);
-                 }})
+      ui::selectableLabel(
+          {.out = &m_text, .label = {.fontSize = Style::fontSizeCaption, .fontFamily = "monospace", .maxLines = 400}}
+      )
   );
+  text->content()->setAlign(FlexAlign::Stretch);
   m_paletteConn = paletteChanged().connect([this] {
     if (m_highlights) {
       updateTextHighlights();
@@ -195,7 +207,8 @@ FilePreviewView::FilePreviewView(
   );
 }
 void FilePreviewView::sync(
-    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel
+    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel,
+    luciole::TimeFormat timeFormat, bool expanded
 ) {
   const float budget = std::max(40.0F, width - Style::spaceMd * 2 - Style::scrollbarWidth - Style::scrollbarGap);
   // Both headers hold a glyph ahead of the title.
@@ -208,18 +221,21 @@ void FilePreviewView::sync(
   m_name->setMaxWidth(budget);
   // Half the card: the "Details" heading keeps its room beside the badge.
   m_status->setMaxWidth(std::max(40.0F, budget / 2.0F - Style::spaceSm * 2));
-  const auto stage = luciole::previewStage(width, height, m_quick);
+  const auto stage = luciole::previewStage(width, height, m_quick, expanded);
   // The stage holds the image box plus room for its shadow; the text page fills all of it.
   const float stageHeight = stage.height + luciole::kPreviewImageInset * 2;
   m_stage->setMinHeight(stageHeight);
   m_stage->setMaxHeight(stageHeight);
   m_page->setMinHeight(stageHeight);
   m_page->setMaxHeight(stageHeight);
-  m_text->setMaxWidth(std::max(40.0F, budget - Style::spaceSm * 2 - Style::scrollbarWidth - Style::scrollbarGap));
+  m_text->label().setMaxWidth(
+      std::max(40.0F, budget - Style::spaceSm * 2 - Style::scrollbarWidth - Style::scrollbarGap)
+  );
   const auto& entry = snapshot.entry;
   const std::string location = entry ? entry->location().uri() : "";
   if (location != m_location) {
     m_location = location;
+    m_text->clearSelection();
     m_scroll->requestScrollToOffset(0);
     m_textScroll->requestScrollToOffset(0);
   }
@@ -249,13 +265,9 @@ void FilePreviewView::sync(
       metadata.push_back({i18n::tr("preview.panel.contents"), folderContentsLine(snapshot.totals)});
     }
     if (entry->modifiedSeconds && *entry->modifiedSeconds <= G_MAXINT64) {
-      const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-          g_date_time_new_from_unix_local(static_cast<gint64>(*entry->modifiedSeconds)), &g_date_time_unref
+      fileFacts.push_back(
+          {i18n::tr("common.modified"), luciole::formatExactTimestamp(entry->modifiedSeconds, timeFormat)}
       );
-      if (date) {
-        const luciole::GString formatted(g_date_time_format(date.get(), "%Y-%m-%d %H:%M"));
-        fileFacts.push_back({i18n::tr("common.modified"), formatted.get()});
-      }
     }
     fileFacts.push_back(
         {.label = i18n::tr("common.location"),
@@ -277,6 +289,17 @@ void FilePreviewView::sync(
     m_image->setPreparedImage(nullptr);
   }
   const bool page = !pixels && !snapshot.text.empty();
+  if (m_expandPreview) {
+    m_expandPreview->setVisible(page);
+    m_expandPreview->setParticipatesInLayout(page);
+    if (m_expanded != expanded) {
+      m_expanded = expanded;
+      m_expandPreview->setGlyph(expanded ? "arrows-minimize" : "arrows-maximize");
+      m_expandPreview->setTooltip(
+          expanded ? i18n::tr("preview.panel.collapse-text-preview") : i18n::tr("preview.panel.expand-text-preview")
+      );
+    }
+  }
   m_stage->setVisible(entry.has_value());
   m_stage->setParticipatesInLayout(entry.has_value());
   m_image->setVisible(!page);
@@ -308,8 +331,12 @@ void FilePreviewView::sync(
       && !entry->symlink
   );
 }
+
+bool FilePreviewView::selectionKey(std::uint32_t sym, std::uint32_t modifiers) {
+  return visible() && m_page->visible() && m_text->selectionKey(sym, modifiers);
+}
+
 void FilePreviewView::updateTextHighlights() {
-  m_text->setUseMarkup(m_highlights != nullptr);
   if (!m_highlights) {
     m_text->setText(m_sourceText);
     return;
@@ -339,7 +366,7 @@ void FilePreviewView::updateTextHighlights() {
     offset = span.end;
   }
   appendEscaped(text.substr(offset));
-  m_text->setText(markup);
+  m_text->setText(markup, true);
 }
 
 bool FilePreviewView::showsImage() const { return m_stage->visible() && m_image->visible(); }

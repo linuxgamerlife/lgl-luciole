@@ -1477,8 +1477,10 @@
     "panel": {
       "calculating": "Calcul en cours…",
       "close": "Fermer l'aperçu",
+      "collapse-text-preview": "Réduire l'aperçu du texte",
       "contents": "Contenu",
       "empty": "Sélectionnez un élément à prévisualiser",
+      "expand-text-preview": "Développer l'aperçu du texte",
       "file-size": "Taille du fichier",
       "open-with": "Ouvrir avec…",
       "partial": "Résultat partiel",
@@ -1867,6 +1869,7 @@
       "column-view": "Colonnes en cascade",
       "column-widths": "Largeurs des colonnes",
       "context-menus": "Context Menus",
+      "dates-times": "Dates et heures",
       "deletion-drives": "Suppression et lecteurs",
       "files": "Fichiers",
       "generation": "Génération",
@@ -1926,6 +1929,13 @@
     "corner-radius": {
       "hint": "Met à l'échelle tous les coins arrondis",
       "label": "Arrondi des coins"
+    },
+    "date-format": {
+      "friendly": "Convivial",
+      "hint": "Affichage des dates des fichiers dans les listes et les grilles",
+      "iso": "ISO",
+      "label": "Format de date",
+      "relative": "Relatif"
     },
     "density": {
       "comfortable": "Confortable",
@@ -2019,7 +2029,7 @@
       "label": "Masqué en dernier"
     },
     "icon-picker": {
-      "all-icons": "Tous les icônes",
+      "all-icons": "Toutes les icônes",
       "confirm": "Utiliser l'icône",
       "folders-only": "Dossiers uniquement",
       "no-selection": "Sélectionner une icône",
@@ -2158,7 +2168,7 @@
     },
     "show-drives": {
       "hint": "Disques, périphériques amovibles et partages réseau",
-      "label": "Afficher les lecteurs"
+      "label": "Afficher les disques"
     },
     "show-hidden": {
       "hint": "Noms commençant par un point",
@@ -2249,6 +2259,12 @@
       "hint": "Tous les emplacements peuvent générer des vignettes sur les partages montés. Les emplacements non montés utilisent des vignettes en cache.",
       "label": "Afficher les miniatures",
       "local-files": "Fichiers locaux"
+    },
+    "time-format": {
+      "12-hour": "12 heures",
+      "24-hour": "24 heures",
+      "hint": "Affichage de l’heure des fichiers au format 12 ou 24 heures",
+      "label": "Format horaire"
     },
     "toolbar-order": {
       "hint": "Faites un clic droit sur un bouton de la barre d'outils pour le déplacer",
@@ -3004,7 +3020,9 @@
       "message-one": "Cet élément sera définitivement supprimé. Cette action est irréversible.",
       "title-items": "Supprimer l'élément {count} ?",
       "title-items-plural": "Supprimer {count} éléments ?",
-      "title-named": "Supprimer « {name} » ?"
+      "title-named": "Supprimer « {name} » ?",
+      "unavailable-many": "La corbeille n'est pas disponible pour ces éléments. Les supprimer définitivement ? Cette action est irréversible.",
+      "unavailable-one": "La corbeille n'est pas disponible pour cet élément. Le supprimer définitivement ? Cette action est irréversible."
     },
     "count": {
       "cancelled": "{count} annulé",
@@ -3138,6 +3156,20 @@
       "grid": "Grille",
       "list": "Vue en liste"
     },
+    "month": {
+      "apr": "avr.",
+      "aug": "août",
+      "dec": "déc.",
+      "feb": "févr.",
+      "jan": "janv.",
+      "jul": "juil.",
+      "jun": "juin",
+      "mar": "mars",
+      "may": "mai",
+      "nov": "nov.",
+      "oct": "oct.",
+      "sep": "sept."
+    },
     "options": {
       "tooltip": "Options d'affichage : {field}, {direction}"
     },
@@ -3168,6 +3200,30 @@
       "smallest-first": "plus petit en premier",
       "title": "Trier les fichiers",
       "z-to-a": "De Z à A"
+    },
+    "time": {
+      "am": "{time} AM",
+      "days-ago": "Il y a {count} jour",
+      "days-ago-plural": "Il y a {count} jours",
+      "hours-ago": "Il y a {count} heure",
+      "hours-ago-plural": "Il y a {count} heures",
+      "just-now": "À l’instant",
+      "minutes-ago": "Il y a {count} minute",
+      "minutes-ago-plural": "Il y a {count} minutes",
+      "month-day": "{day} {month}",
+      "month-day-time": "{day} {month}, {time}",
+      "month-day-year": "{day} {month} {year}",
+      "months-ago": "Il y a {count} mois",
+      "months-ago-plural": "Il y a {count} mois",
+      "pm": "{time} PM",
+      "today": "Aujourd’hui, {time}",
+      "today-only": "Aujourd'hui",
+      "weeks-ago": "Il y a {count} semaine",
+      "weeks-ago-plural": "Il y a {count} semaines",
+      "years-ago": "Il y a {count} an",
+      "years-ago-plural": "Il y a {count} ans",
+      "yesterday": "Hier, {time}",
+      "yesterday-only": "Hier"
     }
   }
 }

@@ -217,8 +217,10 @@ namespace {
     TEST_CHECK(::setenv("TMPDIR", unavailableTmp.c_str(), 1) == 0);
     luciole::archive_work::Progress progress;
     const luciole::CancelToken cancel;
-    auto prepared =
-        luciole::archive_work::extract(location(source), location(destination), {}, {}, false, {}, cancel, progress);
+    auto prepared = luciole::archive_work::extract(
+        location(source), location(destination), {}, {}, luciole::archive_work::ExtractMode::Publish, {}, cancel,
+        progress
+    );
     const fs::path stage(prepared.stage);
     TEST_CHECK(stage.parent_path() == parent && stage.filename().native().starts_with('.'));
     struct stat mode{};
@@ -660,6 +662,96 @@ namespace {
       TEST_CHECK(maxSize <= fastSize);
     }
   }
+  void testSelfNamedOutput(const Fixture& fixture, Pump& pump) {
+    // Extraction places its folder beside the archive, so an archive whose suffix Luciole does not recognize must
+    // never give that folder the archive's own name. Each case keeps its own stem, because an output folder and the
+    // next case's archive would otherwise be the same path.
+    const auto single = fixture.root / "selfnamed-single";
+    fs::create_directories(single);
+    for (const auto& [name, folder] : {std::pair{"single.image", "single"}, std::pair{"bare", "bare (1)"}}) {
+      const auto archive = single / name;
+      tar(archive, {{"inner.txt", "self payload", ""}});
+      TEST_CHECK(luciole::archiveFolderName(location(archive)) == folder);
+      luciole::ArchiveService service;
+      TEST_CHECK(service.extract(location(archive), location(single / folder)));
+      pump.until([&] { return !service.busy() || service.conflict().has_value(); });
+      TEST_CHECK(!service.conflict());
+      wait(service, pump);
+      TEST_CHECK(
+          !service.error() && fs::is_regular_file(archive) && read(single / folder / "inner.txt") == "self payload"
+      );
+    }
+    // Batch extraction names its folders the same way, with the archives kept clear of the output parent so no
+    // output folder ever contains a selected source.
+    const auto batch = fixture.root / "selfnamed-batch";
+    fs::create_directories(batch / "in");
+    const auto image = batch / "in/disk.image", plain = batch / "in/disk";
+    tar(image, {{"a.txt", "batch image bytes", ""}});
+    tar(plain, {{"b.txt", "batch plain bytes", ""}});
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extractMany({location(image), location(plain)}, location(batch)));
+    wait(service, pump);
+    TEST_CHECK(!service.error() && service.results().size() == 2);
+    TEST_CHECK(read(batch / "disk/a.txt") == "batch image bytes");
+    TEST_CHECK(read(batch / "disk (1)/b.txt") == "batch plain bytes");
+    // A selected archive holding a planned name is stepped past like any other file.
+    const auto guarded = fixture.root / "selfnamed-guard";
+    fs::create_directory(guarded);
+    const auto holder = guarded / "disk.image", source = guarded / "disk";
+    tar(holder, {{"a.txt", "guard image bytes", ""}});
+    tar(source, {{"b.txt", "guard source bytes", ""}});
+    const auto sourceBytes = read(source);
+    TEST_CHECK(service.extractMany({location(holder), location(source)}, location(guarded)));
+    wait(service, pump);
+    TEST_CHECK(!service.error() && service.results().size() == 2);
+    TEST_CHECK(
+        read(guarded / "disk") == sourceBytes
+        && read(guarded / "disk (1)/a.txt") == "guard image bytes"
+        && read(guarded / "disk (1) (1)/b.txt") == "guard source bytes"
+    );
+  }
+  void testFileHeldOutput(const Fixture& fixture, Pump& pump) {
+    // A file holding the output folder's name can never take the extracted folder, so the folder steps past every
+    // such file and leaves them where they are.
+    const auto root = fixture.root / "fileheld";
+    fs::create_directory(root);
+    const auto archive = root / "held.tar";
+    tar(archive, {{"inner.txt", "past the files", ""}});
+    write(root / "held", "keep this file");
+    write(root / "held (1)", "keep this one too");
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extract(location(archive), location(root / "held")));
+    pump.until([&] { return !service.busy() || service.conflict().has_value(); });
+    TEST_CHECK(!service.conflict());
+    wait(service, pump);
+    TEST_CHECK(
+        !service.error() && read(root / "held") == "keep this file" && read(root / "held (1)") == "keep this one too"
+    );
+    TEST_CHECK(read(root / "held (2)/inner.txt") == "past the files");
+    // Batch extraction numbers its folders the same way, so both archives step past a file holding the first name.
+    fs::create_directories(root / "in");
+    const auto image = root / "in/deep.image", plain = root / "in/deep.tar";
+    tar(image, {{"a.txt", "batch image bytes", ""}});
+    tar(plain, {{"b.txt", "batch plain bytes", ""}});
+    write(root / "deep", "keep this file");
+    TEST_CHECK(service.extractMany({location(image), location(plain)}, location(root)));
+    wait(service, pump);
+    TEST_CHECK(
+        !service.error()
+        && read(root / "deep") == "keep this file"
+        && read(root / "deep (1)/a.txt") == "batch image bytes"
+        && read(root / "deep (2)/b.txt") == "batch plain bytes"
+    );
+    // An existing folder stays a merge decision for the user rather than a silent rename.
+    const auto merge = root / "merge.tar";
+    tar(merge, {{"deep.txt", "merge candidate", ""}});
+    fs::create_directory(root / "merge");
+    TEST_CHECK(service.extract(location(merge), location(root / "merge")));
+    pump.until([&] { return service.conflict().has_value() || !service.busy(); });
+    TEST_CHECK(service.conflict() && service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Cancel));
+    wait(service, pump);
+    TEST_CHECK(fs::is_empty(root / "merge") && !fs::exists(root / "merge (1)"));
+  }
   void testConflicts(const Fixture& fixture, Pump& pump) {
     const auto source = fixture.root / "conflict.txt", archive = fixture.root / "conflict.zip";
     write(source, "first");
@@ -751,7 +843,8 @@ namespace {
     auto known = inspect(location(source), {}, cancel, progress);
     TEST_CHECK(known.catalog && known.catalog->entries.size() == 1);
     auto extracted = extract(
-        location(source), location(fixture.root / "large-input"), {}, known.catalog, false, {}, cancel, progress
+        location(source), location(fixture.root / "large-input"), {}, known.catalog,
+        luciole::archive_work::ExtractMode::Publish, {}, cancel, progress
     );
     TEST_CHECK(read(fs::path(*extracted.output->nativePath()) / "payload") == "large archive payload");
     TEST_CHECK(!cleanup({extracted.stage}) && fs::is_empty(fixture.root / "tmp"));
@@ -806,7 +899,8 @@ namespace {
     const auto known = luciole::archive_work::inspect(location(source), {}, cancel, progress);
     TEST_CHECK(known.catalog->entries[0].size == size && known.catalog->entries[0].dataBytes == 8);
     auto result = luciole::archive_work::extract(
-        location(source), location(fixture.root / "large-sparse"), {}, known.catalog, false, {}, cancel, progress
+        location(source), location(fixture.root / "large-sparse"), {}, known.catalog,
+        luciole::archive_work::ExtractMode::Publish, {}, cancel, progress
     );
     const auto path = fs::path(*result.output->nativePath()) / "sparse";
     const auto data = luciole::checkedFd(::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
@@ -881,7 +975,8 @@ namespace {
     TEST_CHECK(metadata > 16U * 1024U * 1024U);
     const auto output = fixture.root / "large-catalogue";
     auto result = luciole::archive_work::extract(
-        location(source), location(output), {}, known.catalog, false, {}, cancel, progress
+        location(source), location(output), {}, known.catalog, luciole::archive_work::ExtractMode::Publish, {}, cancel,
+        progress
     );
     const auto root = fs::path(*result.output->nativePath());
     TEST_CHECK(fs::file_size(root / entries.front().name) == 0 && read(root / deep) == "deep archive payload");
@@ -948,6 +1043,59 @@ namespace {
     TEST_CHECK(service.extract(location(source), location(fixture.root / "changed-all")));
     wait(service, pump);
     TEST_CHECK(service.error() && !fs::exists(fixture.root / "changed-all"));
+  }
+  void testDragExport(const Fixture& fixture, Pump& pump) {
+    const auto source = fixture.root / "drag-export.tar";
+    tar(source,
+        {{"root/space name.txt", "member", {}, AE_IFREG, 0755},
+         {"root/folder/child", "child", {}},
+         {"root/empty/", {}, {}, AE_IFDIR},
+         {"root/unselected", "not selected", {}},
+         {"root/link", {}, "../outside", AE_IFLNK},
+         {"outside", "outside", {}}});
+    const auto original = read(source);
+    luciole::ArchiveService browser, exporter;
+    TEST_CHECK(browser.inspect(location(source)));
+    wait(browser, pump);
+    const auto catalog = browser.catalog();
+    TEST_CHECK(catalog && !browser.error());
+    TEST_CHECK(!exporter.exportMembers(catalog, {}));
+    TEST_CHECK(exporter.exportMembers(catalog, {"root/space name.txt", "root/folder", "root/empty"}));
+    TEST_CHECK(exporter.exporting());
+    wait(exporter, pump);
+    TEST_CHECK(!exporter.error() && exporter.results().empty());
+    const auto& members = exporter.exportedMembers();
+    TEST_CHECK(members.size() == 3);
+    const fs::path file(*members[0].nativePath()), directory(*members[1].nativePath()), empty(*members[2].nativePath());
+    TEST_CHECK(file.filename() == "space name.txt" && read(file) == "member");
+    TEST_CHECK(directory.filename() == "folder" && read(directory / "child") == "child");
+    TEST_CHECK(empty.filename() == "empty" && fs::is_empty(empty));
+    TEST_CHECK(!fs::exists(file.parent_path() / "unselected"));
+    TEST_CHECK(!fs::exists(file.parent_path().parent_path() / "outside"));
+    struct stat mode{};
+    TEST_CHECK(::stat(file.c_str(), &mode) == 0 && (mode.st_mode & 0100) != 0);
+    browser.shutdown();
+    wait(browser, pump);
+    TEST_CHECK(read(file) == "member");
+    TEST_CHECK(read(source) == original);
+    exporter.shutdown();
+    wait(exporter, pump);
+    TEST_CHECK(exporter.exportedMembers().empty() && !fs::exists(file));
+    // Rebased links cannot escape the dropped selection's directory.
+    for (const auto& selected :
+         {std::vector<std::string>{"root/link"}, {"root/folder", "outside"}, {"root/folder", "root/folder"}}) {
+      luciole::ArchiveService invalid;
+      TEST_CHECK(invalid.exportMembers(catalog, selected));
+      wait(invalid, pump);
+      TEST_CHECK(invalid.error() && invalid.exportedMembers().empty());
+    }
+    write(source, original + "changed");
+    luciole::ArchiveService changed;
+    TEST_CHECK(changed.exportMembers(catalog, {"root/space name.txt"}));
+    wait(changed, pump);
+    TEST_CHECK(changed.error() && changed.error()->kind == luciole::FileErrorKind::Changed);
+    TEST_CHECK(changed.exportedMembers().empty());
+    TEST_CHECK(fs::is_empty(fixture.root / "tmp"));
   }
   void testHardlinkOutputLimit(const Fixture& fixture, Pump& pump) {
     const auto path = fixture.root / "link-limit.tar";
@@ -1020,6 +1168,40 @@ namespace {
       wait(service, pump);
       TEST_CHECK(fs::is_empty(fixture.root / "tmp"));
     }
+  }
+  void testDragExportPasswords(const Fixture& fixture, Pump& pump) {
+    const auto source = fixture.root / "drag-password.zip";
+    encryptedZip(source);
+    const auto original = read(source);
+    luciole::ArchiveService browser;
+    TEST_CHECK(browser.inspect(location(source)));
+    wait(browser, pump);
+    const auto catalog = browser.catalog();
+    TEST_CHECK(catalog && !browser.error());
+    for (const bool cancel : {true, false}) {
+      luciole::ArchiveService exporter;
+      TEST_CHECK(exporter.exportMembers(catalog, {"secret.txt"}));
+      const auto request = passwordRequest(exporter, pump);
+      TEST_CHECK(exporter.exportedMembers().empty());
+      if (cancel) {
+        exporter.cancel();
+        wait(exporter, pump);
+        TEST_CHECK(exporter.error() && exporter.error()->kind == luciole::FileErrorKind::Cancelled);
+        TEST_CHECK(exporter.exportedMembers().empty());
+      } else {
+        TEST_CHECK(exporter.providePassword(request.id, "incorrect password"));
+        const auto retry = passwordRequest(exporter, pump);
+        TEST_CHECK(retry.retry);
+        TEST_CHECK(exporter.providePassword(retry.id, "test password"));
+        wait(exporter, pump);
+        TEST_CHECK(!exporter.error() && exporter.exportedMembers().size() == 1);
+        TEST_CHECK(read(*exporter.exportedMembers().front().nativePath()) == "secret");
+      }
+      exporter.shutdown();
+      wait(exporter, pump);
+      TEST_CHECK(exporter.exportedMembers().empty() && fs::is_empty(fixture.root / "tmp"));
+    }
+    TEST_CHECK(read(source) == original);
   }
   void testNestedArchivePasswords(const Fixture& fixture, Pump& pump) {
     const auto source = fixture.root / "nested-secret.txt", encrypted = fixture.root / "nested-encrypted.zip";
@@ -1975,7 +2157,8 @@ namespace {
     bool failed = false;
     try {
       auto prepared = luciole::archive_work::extract(
-          location(source), location(output), {}, {}, false, {}, cancel, progress, passwords
+          location(source), location(output), {}, {}, luciole::archive_work::ExtractMode::Publish, {}, cancel, progress,
+          passwords
       );
       (void)luciole::archive_work::cleanup({prepared.stage});
     } catch (const luciole::FileErrorException& error) {
@@ -2787,8 +2970,9 @@ esac
     pump.until([&] { return !service.busy() || service.conflict().has_value(); });
     TEST_CHECK(!service.busy() && !service.conflict() && service.results().size() == 2);
     TEST_CHECK(service.results()[0].outcome == luciole::TransferOutcome::Moved);
-    TEST_CHECK(service.results()[1].outcome == luciole::TransferOutcome::Failed);
+    TEST_CHECK(service.results()[1].outcome == luciole::TransferOutcome::Moved);
     TEST_CHECK(read(parts[1]) == secondPart && read(root / "parts/set/part.txt") == "split source preserved");
+    TEST_CHECK(read(root / "parts/set.zip.002 (1)/bad.txt") == "must not replace a split input part");
 
     const auto cancelled = root / "cancelled";
     fs::create_directory(cancelled);
@@ -3061,9 +3245,13 @@ int main(int argc, char** argv) {
     testLargeCatalogue(fixture);
     testCompressionPresets(fixture, pump);
     testConflicts(fixture, pump);
+    testSelfNamedOutput(fixture, pump);
+    testFileHeldOutput(fixture, pump);
     testHostile(fixture, pump);
     testLimitsAndTruncation(fixture, pump);
     testLinksAndSelection(fixture, pump);
+    testDragExport(fixture, pump);
+    testDragExportPasswords(fixture, pump);
     testHardlinkOutputLimit(fixture, pump);
     testEncryptedRead(fixture, pump);
     testEncryptedCreation(fixture, pump);

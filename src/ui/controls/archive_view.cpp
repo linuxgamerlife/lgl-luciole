@@ -1,11 +1,12 @@
 #include "ui/controls/archive_view.h"
 
-#include "browser/entry_details.h"
+#include "browser/time_format.h"
 #include "config/keybinds.h"
 #include "core/deferred_call.h"
 #include "core/input/key_modifiers.h"
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/browser/file_error_text.h"
 #include "ui/browser/file_icon.h"
 #include "ui/builders.h"
@@ -38,7 +39,7 @@ namespace {
       setGap(kRowGap);
       setPadding(6, kRowPadding);
       setStyleRadius(Style::radiusSm);
-      auto icon = std::make_unique<luciole::FileIcon>(icons, 24);
+      auto icon = std::make_unique<luciole::FileIcon>(icons, ArchiveView::kRowIconSize);
       m_icon = icon.get();
       addChild(std::move(icon));
       addChild(ui::label({.out = &m_name, .maxLines = 1, .flexGrow = 1, .configure = [](Label& text) {
@@ -59,22 +60,34 @@ namespace {
       }
       setHitTestVisible(false);
     }
-    void bind(const luciole::ArchiveEntry& entry, bool selected, bool hovered) {
+    void bind(
+        const luciole::ArchiveEntry& entry, bool selected, bool cursor, bool hovered, luciole::DateFormat dateFormat,
+        luciole::TimeFormat timeFormat
+    ) {
+      const auto state =
+          itemStateColors(selected, hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
       m_name->setText(entry.displayName);
-      m_name->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      m_icon->bind(entry.icon, colorSpecFromRole(ColorRole::OnSurface));
+      m_name->setColor(state.label);
+      m_icon->bind(entry.icon, state.label);
       std::string size;
       if (entry.kind == luciole::ArchiveEntryKind::File) {
         size = entry.size ? sizeText(*entry.size) : i18n::tr("common.unknown");
       }
       m_type->setText(entry.type);
       m_size->setText(size);
-      m_modified->setText(entry.modifiedSeconds ? luciole::metadataTime(entry.modifiedSeconds) : "");
-      setFill(
-          selected      ? colorSpecFromRole(ColorRole::PrimaryContainer)
-              : hovered ? colorSpecFromRole(ColorRole::SurfaceContainerHigh)
-                        : clearColorSpec()
+      m_modified->setText(
+          entry.modifiedSeconds ? luciole::formatFileTimestamp(entry.modifiedSeconds, dateFormat, timeFormat) : ""
       );
+      const auto detail = selected || hovered ? state.label : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      for (auto* label : {m_type, m_size, m_modified}) {
+        label->setColor(detail);
+      }
+      setFill(state.fill);
+      if (cursor) {
+        setBorder(focusRingColorSpec(), Style::focusRingWidth);
+      } else {
+        clearBorder();
+      }
     }
 
   private:
@@ -92,19 +105,41 @@ public:
   std::unique_ptr<Node> createTile() override { return std::make_unique<ArchiveRow>(m_icons); }
   void bindTile(Node& tile, std::size_t index, bool, bool hovered) override {
     const auto& entry = m_owner.m_catalog->entries[m_owner.m_rows[index]];
-    static_cast<ArchiveRow&>(tile).bind(entry, m_owner.m_selection.contains(entry.path), hovered);
+    // The keyboard cursor shows as a ring, only after keyboard input.
+    const bool cursor =
+        m_owner.m_focus == index && m_owner.m_grid->focusArea()->focused() && InputDispatcher::keyboardModality();
+    static_cast<ArchiveRow&>(tile).bind(
+        entry, m_owner.m_selection.contains(entry.path), cursor, hovered, m_owner.m_dateFormat, m_owner.m_timeFormat
+    );
   }
   bool onPointerPress(std::size_t index, float, float, float, float) override {
     m_pressed = index;
-    m_plain = m_owner.m_modifiers() == 0;
-    m_owner.choose(index, m_owner.m_modifiers());
+    const auto modifiers = m_owner.m_modifiers();
+    m_plain = modifiers == 0;
+    const auto& path = m_owner.m_catalog->entries[m_owner.m_rows[index]].path;
+    m_keepSelection = m_plain && m_owner.m_selection.contains(path);
+    m_dragged = false;
+    if (!m_keepSelection) {
+      m_owner.choose(index, modifiers);
+    }
     return true;
+  }
+  bool onPointerDrag(std::optional<std::size_t>, float, float, float, float) override {
+    if (std::exchange(m_dragged, true) || !m_pressed || m_owner.m_busy || m_owner.m_selection.empty()) {
+      return false;
+    }
+    // Unlike the Extract buttons, even a single-file compressed stream has a concrete drag selection.
+    m_owner.m_drag({m_owner.m_selection.begin(), m_owner.m_selection.end()});
+    return false;
   }
   PointerReleaseResult onPointerRelease(std::optional<std::size_t> index) override {
     const auto pressed = std::exchange(m_pressed, std::nullopt);
-    if (!m_plain || !pressed || index != pressed) {
+    if (std::exchange(m_dragged, false) || !m_plain || !pressed || index != pressed) {
       m_last.reset();
       return {};
+    }
+    if (m_keepSelection) {
+      m_owner.choose(*pressed, 0);
     }
     const auto now = std::chrono::steady_clock::now();
     const bool twice = m_last == index && now - m_time < std::chrono::milliseconds(400);
@@ -123,6 +158,8 @@ public:
   void onPointerCancel() override {
     m_pressed.reset();
     m_last.reset();
+    m_dragged = false;
+    m_keepSelection = false;
   }
   void onActivate(std::size_t index) override { m_owner.activate(index); }
 
@@ -131,17 +168,17 @@ private:
   luciole::FileIconCache& m_icons;
   std::optional<std::size_t> m_pressed, m_last;
   std::chrono::steady_clock::time_point m_time;
-  bool m_plain = false;
+  bool m_plain = false, m_keepSelection = false, m_dragged = false;
 };
 ArchiveView::ArchiveView(
     luciole::FileIconCache& icons, std::function<std::uint32_t()> modifiers, std::function<void()> close,
     std::function<void(std::vector<std::string>)> extract, std::function<void(std::vector<std::string>)> extractHere,
     std::function<void(const std::string&)> open, std::function<void()> reload, std::function<void()> cancel,
-    std::function<void(std::size_t)> archiveParent
+    std::function<void(std::size_t)> archiveParent, std::function<void(std::vector<std::string>)> drag
 )
     : m_adapter(std::make_unique<Adapter>(*this, icons)), m_modifiers(std::move(modifiers)),
-      m_extract(std::move(extract)), m_extractHere(std::move(extractHere)), m_open(std::move(open)),
-      m_archiveParent(std::move(archiveParent)) {
+      m_extract(std::move(extract)), m_extractHere(std::move(extractHere)), m_drag(std::move(drag)),
+      m_open(std::move(open)), m_archiveParent(std::move(archiveParent)) {
   setDirection(FlexDirection::Vertical);
   setAlign(FlexAlign::Stretch);
   setFill(colorSpecFromRole(ColorRole::Surface));
@@ -330,13 +367,29 @@ ArchiveView::ArchiveView(
       )
   );
   m_grid->focusArea()->setRetainsFocusOnPointerRelease(true);
+  const auto refreshCursor = [this] {
+    m_grid->notifyDataChanged();
+    markLayoutDirty();
+  };
+  m_grid->focusArea()->setOnFocusGain(refreshCursor);
+  m_grid->focusArea()->setOnFocusLoss(refreshCursor);
+  m_grid->focusArea()->setOnKeyboardModalityChange(refreshCursor);
   sortBy(SortColumn::Name, false);
 }
-ArchiveView::~ArchiveView() { m_grid->setAdapter(nullptr); }
+ArchiveView::~ArchiveView() {
+  m_grid->focusArea()->setOnFocusGain({});
+  m_grid->focusArea()->setOnFocusLoss({});
+  m_grid->focusArea()->setOnKeyboardModalityChange({});
+  m_grid->setAdapter(nullptr);
+}
 void ArchiveView::sync(
     std::shared_ptr<const luciole::ArchiveCatalog> catalog, luciole::ArchivePhase phase, std::size_t items,
-    std::uint64_t bytes, const std::optional<luciole::FileError>& error, const std::vector<std::string>& archives
+    std::uint64_t bytes, const std::optional<luciole::FileError>& error, const std::vector<std::string>& archives,
+    luciole::DateFormat dateFormat, luciole::TimeFormat timeFormat
 ) {
+  const bool formatChanged = m_dateFormat != dateFormat || m_timeFormat != timeFormat;
+  m_dateFormat = dateFormat;
+  m_timeFormat = timeFormat;
   const bool switched = m_archives != archives;
   if (switched) {
     m_archives = archives;
@@ -369,6 +422,8 @@ void ArchiveView::sync(
   } else if (switched) {
     rebuild();
     syncInfo();
+  } else if (formatChanged) {
+    m_grid->notifyDataChanged();
   }
   const luciole::GString size(g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS));
   m_status->setText(
@@ -381,6 +436,11 @@ void ArchiveView::sync(
   m_cancel->setVisible(m_busy);
   m_reload->setEnabled(!m_busy);
   selectionChanged();
+}
+void ArchiveView::refreshFormatting(luciole::DateFormat dateFormat, luciole::TimeFormat timeFormat) {
+  m_dateFormat = dateFormat;
+  m_timeFormat = timeFormat;
+  m_grid->notifyDataChanged();
 }
 void ArchiveView::rebuild() {
   m_grid->cancelPointerGesture();

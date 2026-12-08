@@ -15,12 +15,13 @@
 namespace {
 
   constexpr std::string_view kHelp =
-      R"(Usage: lgl-luciole [--] [directory]
+      R"(Usage: lgl-luciole [--] [directory | archive]
        lgl-luciole -h | --help | -v | --version
        lgl-luciole completions <shell>
        lgl-luciole config validate <file>
 
-Open Luciole in Home, or browse one directory path or URI.
+Open Luciole in Home, browse one directory path or URI, or open one archive's
+folder and browse the archive.
 
 Options:
   -h, --help             Show this help

@@ -155,6 +155,8 @@ namespace luciole {
     MillerIconSize,
     Density,
     FilenameTruncation,
+    DateFormat,
+    TimeFormat,
     ShowSizeCaption,
     ShowTypeCaption,
     ShowModifiedCaption,
@@ -289,6 +291,8 @@ namespace luciole {
     static constexpr PreferenceKey<int> MillerIconSize{Id::MillerIconSize};
     static constexpr PreferenceKey<luciole::ViewDensity> Density{Id::Density};
     static constexpr PreferenceKey<luciole::FilenameTruncation> FilenameTruncation{Id::FilenameTruncation};
+    static constexpr PreferenceKey<luciole::DateFormat> DateFormat{Id::DateFormat};
+    static constexpr PreferenceKey<luciole::TimeFormat> TimeFormat{Id::TimeFormat};
     static constexpr PreferenceKey<bool> ShowSizeCaption{Id::ShowSizeCaption};
     static constexpr PreferenceKey<bool> ShowTypeCaption{Id::ShowTypeCaption};
     static constexpr PreferenceKey<bool> ShowModifiedCaption{Id::ShowModifiedCaption};
@@ -369,9 +373,9 @@ namespace luciole {
   private:
     BrowserPreferenceId m_preference;
     std::variant<
-        std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation,
-        DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy, ChooserStartFolder,
-        ColorScheme, TerminalShell, OperationsButton, std::string, KeybindConfig>
+        std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation, DateFormat,
+        TimeFormat, DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy,
+        ChooserStartFolder, ColorScheme, TerminalShell, OperationsButton, std::string, KeybindConfig>
         m_value;
   };
 

@@ -194,6 +194,8 @@ namespace {
       return slot == kEmpty ? std::nullopt : std::optional(m_entries.brief(slot).id);
     }
 
+    bool changed(std::string_view name) const { return m_changes.contains(name); }
+
     // The indexed entries were replaced by copies in the same order with the same names and IDs.
     void rebase(const luciole::DirectoryEntries& entries) {
       if (!m_slots.empty()) {
@@ -350,7 +352,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     std::shared_ptr<const std::vector<std::pair<std::size_t, std::string>>> links =
         std::make_shared<const std::vector<std::pair<std::size_t, std::string>>>();
     std::unordered_set<std::size_t> directoryLinks;
-    // A native listing's folders by name, for the icon pass. Links get their icons from the link pass, which already
+    // A local listing's folders by name, for the icon pass. Links get their icons from the link pass, which already
     // follows them, so a link to a hung mount blocks one worker rather than both.
     std::shared_ptr<const std::vector<std::string>> iconCandidates = std::make_shared<const std::vector<std::string>>();
     // How many candidates the icon pass has read, the names among them with an icon, and those icons, shared between
@@ -387,6 +389,9 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   std::optional<CancelToken> monitorToken;
   bool monitorPending = false;
   NameIds identities;
+  // A refresh can discover a new entry before its first addition notification arrives.
+  std::unordered_set<std::uint64_t> unannouncedIds;
+  bool haveListing = false;
   // Names in the published entries whose content type is still the name-based guess.
   std::unordered_set<std::string> unsniffed;
   std::uint64_t nextId = 1;
@@ -615,6 +620,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       network.reset();
     }
     stopScan();
+    unannouncedIds.clear();
+    haveListing = false;
     if (monitorToken) {
       monitorToken->cancel();
     }
@@ -744,14 +751,21 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       return GString(g_file_has_parent(child, folder.get()) != FALSE ? g_file_get_basename(child) : nullptr);
     };
     const auto name = childName(file);
-    // Only an explicit same-directory rename proves continuity. Replacements
-    // and delete/create sequences get a new identity even at the same name.
+    // Same-directory renames transfer the source identity. A first addition can
+    // acknowledge an entry a refresh already discovered; replacements and
+    // delete/create sequences still get a new identity at the same name.
     if (event == G_FILE_MONITOR_EVENT_RENAMED && other != nullptr) {
       const auto id = name ? identities.find(name.get()) : std::nullopt;
       if (name) {
+        if (id) {
+          unannouncedIds.erase(*id);
+        }
         identities.set(name.get(), std::nullopt);
       }
       if (const auto otherName = childName(other)) {
+        if (const auto previous = identities.find(otherName.get())) {
+          unannouncedIds.erase(*previous);
+        }
         identities.set(otherName.get(), id);
       }
     } else if (
@@ -761,7 +775,13 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             || event == G_FILE_MONITOR_EVENT_CREATED
             || event == G_FILE_MONITOR_EVENT_MOVED_IN)
     ) {
-      identities.set(name.get(), std::nullopt);
+      const auto id = identities.find(name.get());
+      const bool firstAddition = id
+          && unannouncedIds.erase(*id) != 0
+          && (event == G_FILE_MONITOR_EVENT_CREATED || event == G_FILE_MONITOR_EVENT_MOVED_IN);
+      if (!firstAddition) {
+        identities.set(name.get(), std::nullopt);
+      }
     }
     const bool wasDirty = dirty;
     dirty = true;
@@ -1015,9 +1035,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     scan->entries = std::move(listing.entries);
     collectLinks();
-    if (!scan->network) {
-      collectIconCandidates();
-    }
     const auto listedScan = scan;
     if (listing.limited) {
       complete(FileError{FileErrorKind::Unsupported, i18n::tr("location.listing.tree-limit")});
@@ -1030,13 +1047,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     if (scan && scan == listedScan && !snapshot.error && !scan->links->empty()) {
       resolveLinks();
-    }
-    if (scan && scan == listedScan && !snapshot.error) {
-      if (scan->iconCandidates->empty()) {
-        iconsRead(0, {}); // Nothing to read: drop the previous listing's icons.
-      } else {
-        resolveIcons();
-      }
     }
   }
 
@@ -1665,9 +1675,26 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       reconcileChurnedIdentities();
     }
     lastPublished = now;
+    // Local GIO enumeration needs the same custom icons as the native listing.
+    if (scan->local && !scan->network) {
+      collectIconCandidates();
+    }
     const auto replaced = snapshot.entries.size();
     snapshot.entries =
         scan->catalogue ? DirectoryEntries(std::move(*scan->catalogue)) : DirectoryEntries(std::move(scan->entries));
+    const bool acknowledgeAdditions = haveListing && monitor && !error;
+    if (!unannouncedIds.empty() || acknowledgeAdditions) {
+      auto pending = std::move(unannouncedIds);
+      unannouncedIds.clear();
+      for (std::size_t i = 0; i < snapshot.entries.size(); ++i) {
+        const auto entry = snapshot.entries.brief(i);
+        if (pending.contains(entry.id)
+            || (acknowledgeAdditions && !identities.find(entry.name) && !identities.changed(entry.name))) {
+          unannouncedIds.insert(entry.id);
+        }
+      }
+    }
+    haveListing = !error;
     // Native entries already carry the known link kinds; a catalogue keeps them in an overlay.
     if (snapshot.entries.isCatalogue() && !scan->directoryLinks.empty()) {
       snapshot.entries = snapshot.entries.withDirectoryLinks(scan->directoryLinks);
@@ -1712,6 +1739,13 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     // The observer may have navigated; only this scan's changes still need a rescan.
     if (churned && scan == published) {
       schedule();
+    }
+    if (scan == published && !snapshot.error && scan->local) {
+      if (scan->iconCandidates->empty()) {
+        iconsRead(0, {}); // Nothing to read: drop the previous listing's icons.
+      } else {
+        resolveIcons();
+      }
     }
   }
 };

@@ -369,6 +369,20 @@ void SettingsDialog::addViewsPage() {
   addBool(
       P::SelectionGutters, i18n::tr("settings.selection-gutters.label"), i18n::tr("settings.selection-gutters.hint")
   );
+  card(i18n::tr("settings.card.dates-times"));
+  addChoice(
+      P::DateFormat, i18n::tr("settings.date-format.label"),
+      {{i18n::tr("settings.date-format.iso"), luciole::DateFormat::Iso},
+       {i18n::tr("settings.date-format.friendly"), luciole::DateFormat::Friendly},
+       {i18n::tr("settings.date-format.relative"), luciole::DateFormat::Relative}},
+      i18n::tr("settings.date-format.hint")
+  );
+  addChoice(
+      P::TimeFormat, i18n::tr("settings.time-format.label"),
+      {{i18n::tr("settings.time-format.24-hour"), luciole::TimeFormat::Hour24},
+       {i18n::tr("settings.time-format.12-hour"), luciole::TimeFormat::Hour12}},
+      i18n::tr("settings.time-format.hint")
+  );
   card(i18n::tr("settings.card.files"));
   addBool(P::ShowHidden, i18n::tr("settings.show-hidden.label"), i18n::tr("settings.show-hidden.hint"));
   addBool(P::ShowBackups, i18n::tr("settings.show-backups.label"), i18n::tr("settings.show-backups.hint"));

@@ -2,6 +2,7 @@
 
 #include "app/operation_hub.h"
 #include "app/page/active_popup.h"
+#include "app/page/drag_drop_controller.h"
 #include "app/page/page_context.h"
 #include "browser/browser_controller.h"
 #include "browser/location_presentation.h"
@@ -30,10 +31,72 @@
 #include <ranges>
 #include <utility>
 
+namespace {
+  // The data source owns the captured selection, independent of the originating view. All URI requests
+  // share one preparation; cancellation before completion releases the pending requests and stops the job.
+  class ArchiveDrag : public std::enable_shared_from_this<ArchiveDrag> {
+  public:
+    ArchiveDrag(
+        std::shared_ptr<OperationJob> job, std::shared_ptr<const luciole::ArchiveCatalog> catalog,
+        std::vector<std::string> selected
+    )
+        : m_job(std::move(job)), m_catalog(std::move(catalog)), m_selected(std::move(selected)) {}
+    ~ArchiveDrag() {
+      if (m_job->running()) {
+        m_job->cancel();
+      }
+    }
+    void retire(bool dropped) {
+      // A cancelled hover may already have prepared a URI list. No drop means no receiver owns a copy job.
+      auto& service = m_job->service<luciole::ArchiveService>();
+      if (!dropped && service.exporting()) {
+        service.shutdown();
+      }
+    }
+    void request(luciole::FileDragReply reply) {
+      if (m_done) {
+        reply(m_payload);
+        return;
+      }
+      m_replies.push_back(std::move(reply));
+      if (m_replies.size() > 1) {
+        return;
+      }
+      m_job->whenIdle([weak = weak_from_this()](OperationJob& job) {
+        if (const auto self = weak.lock()) {
+          self->complete(job.service<luciole::ArchiveService>().exportedMembers());
+        }
+      });
+      if (!m_job->service<luciole::ArchiveService>().exportMembers(std::move(m_catalog), std::move(m_selected))) {
+        m_job->whenIdle({});
+        complete({});
+      }
+    }
+
+  private:
+    void complete(const std::vector<luciole::Location>& locations) {
+      m_done = true;
+      if (!locations.empty()) {
+        m_payload = luciole::FilePayload{locations, false};
+      }
+      for (auto& reply : std::exchange(m_replies, {})) {
+        reply(m_payload);
+      }
+    }
+    std::shared_ptr<OperationJob> m_job;
+    std::shared_ptr<const luciole::ArchiveCatalog> m_catalog;
+    std::vector<std::string> m_selected;
+    std::vector<luciole::FileDragReply> m_replies;
+    std::optional<luciole::FilePayload> m_payload;
+    bool m_done = false;
+  };
+} // namespace
+
 ArchiveController::ArchiveController(
-    PageContext& page, luciole::FileLauncher& launcher, luciole::FileIconCache& icons, WaylandConnection& connection
+    PageContext& page, luciole::FileLauncher& launcher, luciole::FileIconCache& icons, WaylandConnection& connection,
+    DragDropController& dragDrop
 )
-    : m_page(page), m_launcher(launcher), m_icons(icons), m_connection(connection) {}
+    : m_page(page), m_launcher(launcher), m_icons(icons), m_connection(connection), m_dragDrop(dragDrop) {}
 
 ArchiveController::~ArchiveController() {
   for (const auto& frame : std::views::reverse(m_frames)) {
@@ -64,11 +127,16 @@ void ArchiveController::extractHere(std::vector<luciole::Location> archives) {
   if (archives.empty()) {
     return;
   }
-  const bool started = archives.size() == 1
-      ? extract(archives.front(), destination(archives.front()), {})
-      : m_page.jobs().create<luciole::ArchiveService>()->service<luciole::ArchiveService>().extractMany(
-            std::move(archives)
-        );
+  bool started = false;
+  if (archives.size() == 1) {
+    started = extract(archives.front(), destination(archives.front()), {}, true);
+  } else {
+    const auto job = m_page.jobs().create<luciole::ArchiveService>();
+    started = job->service<luciole::ArchiveService>().extractMany(std::move(archives));
+    if (started) {
+      m_extractContexts.emplace(job->id(), m_page.browser().contextSerial());
+    }
+  }
   if (!started) {
     m_page.actionError(i18n::tr("archive.error.extract-start-failed"));
   }
@@ -98,6 +166,8 @@ void ArchiveController::openNested(luciole::ArchiveMember member) {
   if (!m_wanted || !m_browser) {
     return;
   }
+  m_dragJob.reset();
+  m_dragError.reset();
   m_browser = m_page.jobs().create<luciole::ArchiveService>(JobScope::Page);
   m_frames.push_back({m_browser, member.location, std::nullopt});
   auto& frame = m_frames.back();
@@ -111,11 +181,38 @@ void ArchiveController::openNested(luciole::ArchiveMember member) {
   m_dirty = true;
 }
 
+void ArchiveController::startDrag(std::vector<std::string> selected) {
+  if (!m_browser || m_page.operationsBusy() || selected.empty() || selected.size() > luciole::kFilePayloadCount) {
+    return;
+  }
+  auto catalog = m_browser->service<luciole::ArchiveService>().catalog();
+  if (!catalog) {
+    return;
+  }
+  const auto row = std::ranges::find(catalog->entries, selected.front(), &luciole::ArchiveEntry::path);
+  if (row == catalog->entries.end()) {
+    return;
+  }
+  const auto icon = row->icon;
+  const auto job = m_page.jobs().create<luciole::ArchiveService>();
+  auto drag = std::make_shared<ArchiveDrag>(job, std::move(catalog), std::move(selected));
+  if (m_dragDrop.startDeferredDrag(
+          [drag](luciole::FileDragReply reply) { drag->request(std::move(reply)); }, icon, ArchiveView::kRowIconSize,
+          [drag](bool dropped) { drag->retire(dropped); }
+      )) {
+    m_dragJob = job->id();
+    m_dragError.reset();
+    m_dirty = true;
+  }
+}
+
 void ArchiveController::visit(std::size_t index) {
   if (index + 1 >= m_frames.size()) {
     return;
   }
   m_pendingMember.reset();
+  m_dragJob.reset();
+  m_dragError.reset();
   while (m_frames.size() > index + 1) {
     m_frames.back().job->cancel();
     m_retiredBrowsers.push_back(m_frames.back().job);
@@ -130,13 +227,19 @@ void ArchiveController::visit(std::size_t index) {
 }
 
 bool ArchiveController::extract(
-    const luciole::Location& source, const luciole::Location& destination, std::vector<std::string> selected
+    const luciole::Location& source, const luciole::Location& destination, std::vector<std::string> selected,
+    bool selectOutput
 ) {
   // The archive browser's catalog of `source`, if any, guards against a changed archive.
   auto expected = m_browser ? m_browser->service<luciole::ArchiveService>().catalog() : nullptr;
-  return m_page.jobs().create<luciole::ArchiveService>()->service<luciole::ArchiveService>().extract(
-      source, destination, std::move(selected), std::move(expected)
-  );
+  const auto job = m_page.jobs().create<luciole::ArchiveService>();
+  if (!job->service<luciole::ArchiveService>().extract(source, destination, std::move(selected), std::move(expected))) {
+    return false;
+  }
+  if (selectOutput) {
+    m_extractContexts.emplace(job->id(), m_page.browser().contextSerial());
+  }
+  return true;
 }
 
 OperationJob* ArchiveController::shown() const {
@@ -159,7 +262,30 @@ void ArchiveController::changed(OperationJob& job) {
   }
   const bool retired =
       std::ranges::any_of(m_retiredBrowsers, [&job](const auto& browser) { return browser.get() == &job; });
+  if (archives.exporting()) {
+    if (m_dragJob == job.id() && !archives.busy()) {
+      m_dragError = archives.error();
+      m_dragJob.reset();
+    }
+    return;
+  }
   if (!retired && !archives.busy() && job.takeResult()) {
+    auto& browser = m_page.browser();
+    const auto context = m_extractContexts.extract(job.id());
+    if (!context.empty() && context.mapped() == browser.contextSerial()) {
+      std::vector<luciole::Location> reveal;
+      const auto& folder = browser.model().snapshot().location;
+      for (const auto& result : archives.results()) {
+        const bool arrived =
+            result.outcome == luciole::TransferOutcome::Moved || result.outcome == luciole::TransferOutcome::Copied;
+        if (arrived && result.destination && folder && result.destination->parent() == folder) {
+          reveal.push_back(*result.destination);
+        }
+      }
+      if (!reveal.empty()) {
+        m_page.revealOnReload(std::move(reveal));
+      }
+    }
     std::string message = luciole::fileErrorText(archives.error());
     const bool finished = !archives.results().empty();
     if (finished && message.empty()) {
@@ -167,7 +293,7 @@ void ArchiveController::changed(OperationJob& job) {
     }
     m_page.setActionMessage(std::move(message));
     if (finished) {
-      m_page.browser().refresh();
+      browser.refresh();
     }
   }
 }
@@ -339,6 +465,8 @@ void ArchiveController::deferClose() {
 void ArchiveController::close() {
   m_wanted = false;
   m_pendingMember.reset();
+  m_dragJob.reset();
+  m_dragError.reset();
   for (const auto& frame : m_frames) {
     frame.job->cancel();
   }
@@ -351,6 +479,15 @@ void ArchiveController::close() {
   m_page.focusFileList();
   auto* view = std::exchange(m_view, nullptr);
   auto removed = m_page.sceneRoot().removeChild(view);
+  m_page.surface().requestLayout();
+}
+
+void ArchiveController::refreshFormatting() {
+  if (!m_view) {
+    return;
+  }
+  const auto& presentation = m_page.settings().presentation;
+  m_view->refreshFormatting(presentation.dateFormat, presentation.timeFormat);
   m_page.surface().requestLayout();
 }
 
@@ -380,6 +517,8 @@ void ArchiveController::sync() {
         },
         [this] {
           if (m_browser && !m_frames.empty()) {
+            m_dragJob.reset();
+            m_dragError.reset();
             const auto& frame = m_frames.back();
             (void)m_browser->service<luciole::ArchiveService>().inspect(frame.source);
           }
@@ -389,7 +528,8 @@ void ArchiveController::sync() {
             job->cancel();
           }
         },
-        [this](std::size_t index) { visit(index); }
+        [this](std::size_t index) { visit(index); },
+        [this](std::vector<std::string> selected) { startDrag(std::move(selected)); }
     );
     m_view = root.get();
     root->setFill(colorSpecFromRole(ColorRole::Surface, static_cast<float>(m_page.settings().backgroundOpacity)));
@@ -406,9 +546,11 @@ void ArchiveController::sync() {
     for (const auto& frame : m_frames) {
       names.push_back(frame.source.displayName().value_or(i18n::tr("archive.action.label")));
     }
+    const auto& presentation = m_page.settings().presentation;
     m_view->sync(
         m_browser ? m_browser->service<luciole::ArchiveService>().catalog() : nullptr, archives.phase(),
-        archives.items(), archives.bytes(), archives.error(), names
+        archives.items(), archives.bytes(), job == m_browser.get() && m_dragError ? m_dragError : archives.error(),
+        names, presentation.dateFormat, presentation.timeFormat
     );
     if (m_restorePosition && m_browser && m_browser->service<luciole::ArchiveService>().catalog()) {
       if (m_frames.back().position) {
